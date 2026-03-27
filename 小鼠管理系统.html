@@ -1,0 +1,4317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🐭 小鼠管理系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .tab-active   { border-bottom: 3px solid #6366f1; color: #6366f1; font-weight: 700; }
+    .tab-inactive { border-bottom: 3px solid transparent; color: #9ca3af; }
+    .fade-in { animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)} }
+    .badge-m { background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd; }
+    .badge-f { background:#fce7f3;color:#be185d;border:1px solid #f9a8d4; }
+    .alert-urgent { border-left:4px solid #ef4444; }
+    .alert-warn   { border-left:4px solid #f59e0b; }
+    .alert-info   { border-left:4px solid #3b82f6; }
+    ::-webkit-scrollbar{width:4px;height:4px}
+    ::-webkit-scrollbar-thumb{background:#d1d5db;border-radius:4px}
+    /* 响应式布局补充 */
+    @media (min-width: 1024px) {
+      #sidebar-nav { display: flex; }
+      #tab-bar     { display: none; }
+    }
+    @media (max-width: 1023px) {
+      #sidebar-nav { display: none; }
+      #tab-bar     { display: flex; }
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 via-white to-pink-50 min-h-screen">
+<!-- ══ 顶部导航栏 ══ -->
+<div class="bg-white shadow-sm sticky top-0 z-50">
+  <div class="max-w-2xl md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto
+              px-4 py-3 flex items-center justify-between">
+    <div>
+      <h1 class="text-lg font-bold text-indigo-700">🐭 小鼠管理系统</h1>
+      <p class="text-xs text-gray-400">Mouse Colony Manager
+        <span class="bg-yellow-100 text-yellow-700 font-semibold
+                    px-1.5 py-0.5 rounded-full border border-yellow-200 ml-1">
+          α v0.1.0
+        </span>
+      </p>
+    </div>
+    <div class="flex gap-2 items-center flex-wrap justify-end">
+      <span id="badge-cages"
+        class="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full text-xs font-semibold">
+        0 笼
+      </span>
+      <span id="badge-mice"
+        class="bg-pink-100 text-pink-700 px-2 py-1 rounded-full text-xs font-semibold">
+        0 只
+      </span>
+      <span id="badge-alerts"
+        class="bg-red-100 text-red-600 px-2 py-1 rounded-full text-xs font-semibold hidden">
+        ⚠️ 0
+      </span>
+    </div>
+  </div>
+
+  <!-- 移动端 Tab 栏（< 1024px 显示）-->
+  <div id="tab-bar"
+       class="max-w-2xl md:max-w-4xl mx-auto px-2
+              border-t border-gray-100 overflow-x-auto">
+    <button onclick="switchTab('cages')"    id="tab-cages"
+      class="flex-1 py-2 text-sm transition tab-active whitespace-nowrap px-1">
+      🏠 笼位
+    </button>
+    <button onclick="switchTab('mice')"     id="tab-mice"
+      class="flex-1 py-2 text-sm transition tab-inactive whitespace-nowrap px-1">
+      🐭 小鼠
+    </button>
+    <button onclick="switchTab('breeding')" id="tab-breeding"
+      class="flex-1 py-2 text-sm transition tab-inactive whitespace-nowrap px-1">
+      🧬 繁育
+    </button>
+    <button onclick="switchTab('pedigree')" id="tab-pedigree"
+      class="flex-1 py-2 text-sm transition tab-inactive whitespace-nowrap px-1">
+      🌳 家族树
+    </button>
+    <button onclick="switchTab('alerts')"   id="tab-alerts"
+      class="flex-1 py-2 text-sm transition tab-inactive whitespace-nowrap px-1">
+      🔔 提醒
+    </button>
+    <button onclick="switchTab('export')"   id="tab-export"
+      class="flex-1 py-2 text-sm transition tab-inactive whitespace-nowrap px-1">
+      📤 导出
+    </button>
+  </div>
+</div>
+
+<!-- ══ 主体区域 ══ -->
+<div class="max-w-2xl md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto
+            px-4 py-4 lg:flex lg:gap-6 lg:items-start">
+
+  <!-- 左侧竖向导航（≥ 1024px 显示）-->
+  <aside id="sidebar-nav"
+         class="hidden lg:flex flex-col gap-1 w-48 flex-shrink-0 sticky top-24">
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-2">
+      <p class="text-xs text-gray-400 font-semibold px-3 py-1 mb-1">导航</p>
+      <button onclick="switchTab('cages')"    id="side-cages"
+        class="sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm
+               transition flex items-center gap-2 font-medium
+               bg-indigo-50 text-indigo-700">
+        🏠 笼位管理
+      </button>
+      <button onclick="switchTab('mice')"     id="side-mice"
+        class="sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm
+               transition flex items-center gap-2 font-medium
+               text-gray-600 hover:bg-gray-50">
+        🐭 小鼠档案
+      </button>
+      <button onclick="switchTab('breeding')" id="side-breeding"
+        class="sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm
+               transition flex items-center gap-2 font-medium
+               text-gray-600 hover:bg-gray-50">
+        🧬 繁育记录
+      </button>
+      <button onclick="switchTab('pedigree')" id="side-pedigree"
+        class="sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm
+               transition flex items-center gap-2 font-medium
+               text-gray-600 hover:bg-gray-50">
+        🌳 家族树
+      </button>
+      <button onclick="switchTab('alerts')"   id="side-alerts"
+        class="sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm
+               transition flex items-center gap-2 font-medium
+               text-gray-600 hover:bg-gray-50">
+        🔔 提醒中心
+      </button>
+      <button onclick="switchTab('export')"   id="side-export"
+        class="sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm
+               transition flex items-center gap-2 font-medium
+               text-gray-600 hover:bg-gray-50">
+        📤 导出数据
+      </button>
+    </div>
+
+    <!-- 侧边栏徽章统计 -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 mt-1">
+      <p class="text-xs text-gray-400 font-semibold mb-2">概览</p>
+      <div class="space-y-1.5">
+        <div class="flex justify-between items-center text-xs">
+          <span class="text-gray-500">笼位</span>
+          <span id="side-badge-cages"
+            class="bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-semibold">
+            0
+          </span>
+        </div>
+        <div class="flex justify-between items-center text-xs">
+          <span class="text-gray-500">小鼠</span>
+          <span id="side-badge-mice"
+            class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full font-semibold">
+            0
+          </span>
+        </div>
+        <div class="flex justify-between items-center text-xs" id="side-alert-row">
+          <span class="text-gray-500">待处理提醒</span>
+          <span id="side-badge-alerts"
+            class="bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-semibold">
+            0
+          </span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右侧主内容 -->
+  <main id="main-content" class="flex-1 min-w-0 fade-in"></main>
+</div>
+
+<!-- Toast 提示 -->
+<div id="toast"
+     class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white
+            text-sm px-5 py-2.5 rounded-full shadow-lg opacity-0
+            transition-opacity duration-300 pointer-events-none z-50">
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+//  SECTION 1 — IndexedDB
+// ══════════════════════════════════════════════════════
+const DB_NAME = 'MouseColonyDB', DB_VER = 1;
+let db;
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      ['cages','mice','breedings','reminders'].forEach(s => {
+        if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
+      });
+    };
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror   = e => rej(e);
+  });
+}
+const dbGetAll = s => new Promise((res,rej)=>{ const r=db.transaction(s,'readonly').objectStore(s).getAll(); r.onsuccess=()=>res(r.result); r.onerror=e=>rej(e); });
+const dbPut    = (s,o) => new Promise((res,rej)=>{ const r=db.transaction(s,'readwrite').objectStore(s).put(o); r.onsuccess=()=>res(); r.onerror=e=>rej(e); });
+const dbDelete = (s,id) => new Promise((res,rej)=>{ const r=db.transaction(s,'readwrite').objectStore(s).delete(id); r.onsuccess=()=>res(); r.onerror=e=>rej(e); });
+const dbClear  = s => new Promise((res,rej)=>{ const r=db.transaction(s,'readwrite').objectStore(s).clear(); r.onsuccess=()=>res(); r.onerror=e=>rej(e); });
+
+// ══════════════════════════════════════════════════════
+//  SECTION 2 — 状态 & 种子数据
+// ══════════════════════════════════════════════════════
+let state = { cages:[], mice:[], breedings:[], reminders:[] };
+let currentTab = 'cages';
+
+// ✅ Fix #3：today 改为函数，避免跨午夜日期失效
+function getToday() {
+  return new Date().toISOString().split('T')[0];
+}
+
+const SEED_CAGES = [
+  { id:'C001', label:'C001', location:'Rack A-1', line:'C57BL/6', notes:'主繁育笼', createdAt:'2025-01-10' },
+  { id:'C002', label:'C002', location:'Rack A-2', line:'BALB/c',  notes:'',         createdAt:'2025-02-01' },
+];
+const SEED_MICE = [
+  { id:'M001', name:'Alpha',   sex:'M', dob:'2024-10-01', genotype:'WT/WT', cageId:'C001', fatherId:'', motherId:'', status:'alive', notes:'种鼠' },
+  { id:'M002', name:'Beta',    sex:'F', dob:'2024-10-05', genotype:'WT/KO', cageId:'C001', fatherId:'', motherId:'', status:'alive', notes:'种鼠' },
+  { id:'M003', name:'Gamma',   sex:'M', dob:'2025-01-15', genotype:'WT/KO', cageId:'C002', fatherId:'M001', motherId:'M002', status:'alive', notes:'' },
+  { id:'M004', name:'Delta',   sex:'F', dob:'2025-01-15', genotype:'KO/KO', cageId:'C002', fatherId:'M001', motherId:'M002', status:'alive', notes:'' },
+  { id:'M005', name:'Epsilon', sex:'F', dob:'2025-03-20', genotype:'WT/WT', cageId:'C001', fatherId:'M003', motherId:'M004', status:'alive', notes:'第二代' },
+];
+// ✅ Fix #3：种子数据中的 startDate 使用 getToday()
+const SEED_BREEDINGS = [
+  { id:'B001', cageId:'C001', fatherId:'M001', motherId:'M002', startDate:'2024-12-01', litterDate:'2025-01-15', litterSize:8, weanDate:'2025-02-05', notes:'第一窝' },
+  { id:'B002', cageId:'C002', fatherId:'M003', motherId:'M004', startDate:'2025-02-10', litterDate:'2025-03-20', litterSize:5, weanDate:'', notes:'第二代繁育' },
+  { id:'B003', cageId:'C001', fatherId:'M001', motherId:'M005', startDate:getToday(),   litterDate:'', litterSize:0, weanDate:'', notes:'进行中配对' },
+];
+
+async function loadState() {
+  const [cages, mice, breedings, reminders] = await Promise.all([
+    dbGetAll('cages'), dbGetAll('mice'), dbGetAll('breedings'), dbGetAll('reminders')
+  ]);
+  if (cages.length === 0) {
+    for (const c of SEED_CAGES)     await dbPut('cages', c);
+    for (const m of SEED_MICE)      await dbPut('mice', m);
+    for (const b of SEED_BREEDINGS) await dbPut('breedings', b);
+    state = { cages:[...SEED_CAGES], mice:[...SEED_MICE], breedings:[...SEED_BREEDINGS], reminders:[] };
+  } else {
+    state = { cages, mice, breedings, reminders };
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 3 — 工具函数
+// ══════════════════════════════════════════════════════
+const GESTATION_DAYS = 20;
+const WEAN_DAYS = 21;
+
+// ✅ Fix #1：genId 修复空数组边界 + 用 slice 替代 replace
+function genId(prefix, arr) {
+  if (arr.length === 0) return prefix + '001';
+  const nums = arr.map(x => parseInt(x.id.slice(prefix.length)) || 0);
+  return prefix + String(Math.max(...nums) + 1).padStart(3, '0');
+}
+
+// ✅ Fix #2：拆分为语义明确的两个函数
+// daysSince(d)：从 d 到今天过了多少天（d 在过去，结果为正）
+function daysSince(d) {
+  return Math.floor((new Date(getToday()) - new Date(d)) / 86400000);
+}
+// daysUntil(d)：从今天到 d 还有多少天（d 在未来，结果为正）
+function daysUntil(d) {
+  return Math.floor((new Date(d) - new Date(getToday())) / 86400000);
+}
+
+function addDays(dateStr, n) {
+  const d = new Date(dateStr); d.setDate(d.getDate() + n);
+  return d.toISOString().split('T')[0];
+}
+
+// ✅ Fix #7：showToast 修复快速连续调用时 timer 互相覆盖
+let _toastTimer = null;
+function showToast(msg, dur = 2400) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.opacity = '1';
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { t.style.opacity = '0'; _toastTimer = null; }, dur);
+}
+
+const mouseName = id => { const m = state.mice.find(x => x.id === id); return m ? m.name : id; };
+const cageLabel = id => { const c = state.cages.find(x => x.id === id); return c ? c.label : id; };
+
+// ══════════════════════════════════════════════════════
+//  SECTION 4 — 提醒引擎
+// ══════════════════════════════════════════════════════
+function computeAlerts() {
+  const alerts = [];
+  state.breedings.forEach(b => {
+    if (b.startDate && !b.litterDate) {
+      // ✅ Fix #2：使用 daysSince 计算已过天数
+      const elapsed = daysSince(b.startDate);
+      const dueDate = addDays(b.startDate, GESTATION_DAYS);
+      if (elapsed >= GESTATION_DAYS - 3) {
+        alerts.push({
+          type: elapsed >= GESTATION_DAYS ? 'urgent' : 'warn',
+          icon: '🤰', date: dueDate,
+          breedingId: b.id, action: 'record_litter',
+          title: `产仔提醒 — ${cageLabel(b.cageId)}`,
+          desc:  `${mouseName(b.fatherId)} × ${mouseName(b.motherId)}，配对第 ${elapsed} 天，预产期 ${dueDate}`
+        });
+      }
+    }
+    if (b.litterDate && !b.weanDate) {
+      const weanDate = addDays(b.litterDate, WEAN_DAYS);
+      // ✅ Fix #2：使用 daysUntil 计算剩余天数
+      const daysLeft = daysUntil(weanDate);
+      if (daysLeft <= 5) {
+        alerts.push({
+          type: daysLeft <= 0 ? 'urgent' : 'warn',
+          icon: '🍼', date: weanDate,
+          breedingId: b.id, action: 'record_wean',
+          title: `断奶提醒 — ${cageLabel(b.cageId)}`,
+          desc:  `${mouseName(b.fatherId)} × ${mouseName(b.motherId)} 仔鼠，产仔 ${b.litterDate}，建议断奶 ${weanDate}`
+        });
+      }
+    }
+  });
+  state.reminders.forEach(r => {
+    if (!r.done) {
+      // ✅ Fix #2：使用 daysUntil 计算剩余天数
+      const daysLeft = daysUntil(r.date);
+      if (daysLeft <= 3) {
+        alerts.push({
+          type: daysLeft <= 0 ? 'urgent' : daysLeft <= 1 ? 'warn' : 'info',
+          icon: r.icon || '🔔', date: r.date,
+          reminderId: r.id, action: 'dismiss',
+          title: r.title, desc: r.desc || ''
+        });
+      }
+    }
+  });
+  return alerts.sort((a, b) => new Date(a.date) - new Date(b.date));
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 5 — UI 常量 & 辅助
+// ══════════════════════════════════════════════════════
+const IC = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white';
+const LC = 'block text-xs font-semibold text-gray-600 mb-1 mt-2';
+const BP = 'bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition cursor-pointer';
+const BS = 'bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm px-4 py-2 rounded-lg transition cursor-pointer';
+const BD = 'bg-red-50 hover:bg-red-100 text-red-600 text-xs px-3 py-1.5 rounded-lg transition cursor-pointer';
+
+const fld      = (label, html) => `<div><label class="${LC}">${label}</label>${html}</div>`;
+const cageOpts = () => state.cages.map(c => `<option value="${c.id}">${c.label} — ${c.location}</option>`).join('');
+const maleOpts = () => '<option value="">未知</option>' + state.mice.filter(m => m.sex === 'M').map(m => `<option value="${m.id}">${m.name} (${m.genotype || '?'})</option>`).join('');
+const femOpts  = () => '<option value="">未知</option>' + state.mice.filter(m => m.sex === 'F').map(m => `<option value="${m.id}">${m.name} (${m.genotype || '?'})</option>`).join('');
+
+function updateBadges() {
+  const cageCount  = state.cages.length;
+  const miceCount  = state.mice.filter(m => m.status === 'alive').length;
+  const alertCount = computeAlerts().length;
+
+  // 顶栏徽章
+  document.getElementById('badge-cages').textContent  = cageCount  + ' 笼';
+  document.getElementById('badge-mice').textContent   = miceCount  + ' 只';
+  const ab = document.getElementById('badge-alerts');
+  if (alertCount > 0) {
+    ab.textContent = '⚠️ ' + alertCount;
+    ab.classList.remove('hidden');
+  } else {
+    ab.classList.add('hidden');
+  }
+
+  // 侧边栏概览
+  const sc = document.getElementById('side-badge-cages');
+  const sm = document.getElementById('side-badge-mice');
+  const sa = document.getElementById('side-badge-alerts');
+  if (sc) sc.textContent = cageCount;
+  if (sm) sm.textContent = miceCount;
+  if (sa) sa.textContent = alertCount;
+}
+
+const TAB_KEYS = ['cages','mice','breeding','pedigree','alerts','export'];
+
+function switchTab(name) {
+  currentTab = name;
+
+  // ── 顶部 Tab 高亮（移动端）
+  TAB_KEYS.forEach(k => {
+    const el = document.getElementById('tab-' + k);
+    if (!el) return;
+    el.className = 'flex-1 py-2 text-sm transition whitespace-nowrap px-1 '
+      + (k === name ? 'tab-active' : 'tab-inactive');
+  });
+
+  // ── 侧边栏高亮（桌面端）
+  TAB_KEYS.forEach(k => {
+    const el = document.getElementById('side-' + k);
+    if (!el) return;
+    el.className = 'sidebar-btn w-full text-left px-3 py-2.5 rounded-xl text-sm '
+      + 'transition flex items-center gap-2 font-medium '
+      + (k === name
+        ? 'bg-indigo-50 text-indigo-700'
+        : 'text-gray-600 hover:bg-gray-50');
+  });
+
+  // ── 渲染内容
+  const el = document.getElementById('main-content');
+  el.classList.remove('fade-in');
+  void el.offsetWidth; // 触发重绘
+  el.classList.add('fade-in');
+
+  const renders = {
+    cages:    renderCages,
+    mice:     renderMice,
+    breeding: renderBreeding,
+    pedigree: renderPedigree,
+    alerts:   renderAlerts,
+    export:   renderExport,
+  };
+  renders[name]?.(el);
+}
+
+function renderTab() {
+  // 不再重置 className，只清空内容并触发动画
+  const el = document.getElementById('main-content');
+  el.innerHTML = '';
+  el.classList.remove('fade-in');
+  void el.offsetWidth;
+  el.classList.add('fade-in');
+
+  ({
+    cages:    renderCages,
+    mice:     renderMice,
+    breeding: renderBreeding,
+    pedigree: renderPedigree,
+    alerts:   renderAlerts,
+    export:   renderExport,
+  })[currentTab](el);
+
+  updateBadges();
+}
+// ══════════════════════════════════════════════════════
+//  PATCH A — 快速选择组件（基因型 & 品系）
+//  替换原有的 fld() 调用处，新增以下两个辅助函数
+// ══════════════════════════════════════════════════════
+
+// ── 从现有数据中提取候选值 ───────────────────────────
+function getGenotypeSuggestions() {
+  return [...new Set(
+    state.mice
+      .map(m => m.genotype)
+      .filter(g => g && g.trim())
+  )].sort();
+}
+
+function getLineSuggestions() {
+  return [...new Set([
+    ...state.cages.map(c => c.line),
+    ...state.mice.map(m => m.line),
+  ].filter(l => l && l.trim()))].sort();
+}
+
+// ── 带候选下拉的输入框（通用）────────────────────────
+// inputId    : input 元素的 id
+// suggestions: 候选字符串数组
+// placeholder: 占位文字
+// value      : 初始值
+function suggestInput(inputId, suggestions, placeholder = '', value = '') {
+  const listId = inputId + '-list';
+  return `
+    <div class="relative suggest-wrap" data-input="${inputId}">
+      <input id="${inputId}" class="${IC}"
+        placeholder="${placeholder}" value="${escHtml(value)}"
+        autocomplete="off"
+        oninput="filterSuggest('${inputId}','${listId}')"
+        onfocus="showSuggest('${inputId}','${listId}')"
+        onblur="hideSuggest('${listId}')"
+      />
+      <div id="${listId}"
+        class="suggest-list absolute z-30 left-0 right-0 bg-white border
+               border-gray-200 rounded-xl shadow-lg mt-1 max-h-40 overflow-y-auto hidden"
+        style="top:100%">
+        ${suggestions.map(s => `
+          <div class="suggest-item px-3 py-2 text-sm text-gray-700
+                      hover:bg-indigo-50 cursor-pointer"
+               onmousedown="pickSuggest('${inputId}','${listId}','${escHtml(s)}')"
+          >${escHtml(s)}</div>`).join('')}
+      </div>
+    </div>`;
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showSuggest(inputId, listId) {
+  filterSuggest(inputId, listId);
+}
+
+function filterSuggest(inputId, listId) {
+  const input = document.getElementById(inputId);
+  const list  = document.getElementById(listId);
+  if (!input || !list) return;
+  const q = input.value.toLowerCase();
+  const items = list.querySelectorAll('.suggest-item');
+  let visible = 0;
+  items.forEach(item => {
+    const match = item.textContent.toLowerCase().includes(q);
+    item.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  list.classList.toggle('hidden', visible === 0);
+}
+
+function hideSuggest(listId) {
+  // 延迟隐藏，让 mousedown 事件先触发
+  setTimeout(() => {
+    const list = document.getElementById(listId);
+    if (list) list.classList.add('hidden');
+  }, 150);
+}
+
+function pickSuggest(inputId, listId, value) {
+  const input = document.getElementById(inputId);
+  if (input) { input.value = value; input.dispatchEvent(new Event('input')); }
+  const list  = document.getElementById(listId);
+  if (list)  list.classList.add('hidden');
+}
+
+// ══════════════════════════════════════════════════════
+//  PATCH B — 墓地笼位常量 & 辅助
+// ══════════════════════════════════════════════════════
+
+const DECEASED_CAGE_ID    = '__deceased__';
+const DECEASED_CAGE_LABEL = '⚰️ 墓地（已故）';
+
+// 笼位选项（含墓地）
+function cageOptsWithDeceased(selectedId = '') {
+  const opts = state.cages.map(c =>
+    `<option value="${c.id}" ${selectedId === c.id ? 'selected' : ''}>
+       ${escHtml(c.label)} — ${escHtml(c.location)}
+     </option>`
+  ).join('');
+  return `<option value="">选择笼位</option>
+    ${opts}
+    <option value="${DECEASED_CAGE_ID}"
+      ${selectedId === DECEASED_CAGE_ID ? 'selected' : ''}>
+      ${DECEASED_CAGE_LABEL}
+    </option>`;
+}
+
+// 状态变更时自动切换笼位到墓地
+function onMouseStatusChange(statusSelId, cageSelId) {
+  const status = document.getElementById(statusSelId)?.value;
+  const cageSel = document.getElementById(cageSelId);
+  if (!cageSel) return;
+  if (status === 'dead' && cageSel.value === '') {
+    cageSel.value = DECEASED_CAGE_ID;
+  }
+  if (status === 'alive' && cageSel.value === DECEASED_CAGE_ID) {
+    cageSel.value = '';
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  PATCH C — 笼位对调功能
+// ══════════════════════════════════════════════════════
+
+let swapMode       = false;   // 是否处于对调模式
+let swapFirstCage  = null;    // 第一个选中的笼位 id
+
+function toggleSwapMode() {
+  swapMode      = !swapMode;
+  swapFirstCage = null;
+  renderCageList();
+  const btn = document.getElementById('btn-swap-mode');
+  if (btn) {
+    btn.textContent = swapMode ? '❌ 退出对调' : '🔄 笼位对调';
+    btn.className   = swapMode
+      ? 'text-xs px-3 py-1.5 rounded-lg border transition bg-orange-100 text-orange-700 border-orange-300 font-semibold'
+      : 'text-xs px-3 py-1.5 rounded-lg border transition bg-white text-gray-600 border-gray-200 hover:bg-gray-50';
+  }
+}
+
+async function handleSwapClick(cageId) {
+  if (!swapMode) return;
+  if (!swapFirstCage) {
+    swapFirstCage = cageId;
+    renderCageList();
+    showToast(`已选中 ${cageLabel(cageId)}，请点击要对调的第二个笼位`);
+    return;
+  }
+  if (swapFirstCage === cageId) {
+    showToast('⚠️ 请选择不同的笼位');
+    return;
+  }
+  const idA = swapFirstCage;
+  const idB = cageId;
+  const labelA = cageLabel(idA);
+  const labelB = cageLabel(idB);
+
+  if (!confirm(
+    `确定对调以下两个笼位的所有小鼠？\n\n` +
+    `  ${labelA}  ⇄  ${labelB}\n\n` +
+    `笼位本身的信息（编号/位置/品系）不变，\n只移动其中的小鼠。`
+  )) {
+    swapFirstCage = null;
+    renderCageList();
+    return;
+  }
+
+  // 执行对调：把 A 笼的鼠移到 B，B 笼的鼠移到 A
+  const miceInA = state.mice.filter(m => m.cageId === idA);
+  const miceInB = state.mice.filter(m => m.cageId === idB);
+
+  for (const m of miceInA) { m.cageId = idB; m.updatedAt = getToday(); await dbPut('mice', m); }
+  for (const m of miceInB) { m.cageId = idA; m.updatedAt = getToday(); await dbPut('mice', m); }
+
+  swapFirstCage = null;
+  swapMode      = false;
+
+  // 同步重置按钮外观
+  const btn = document.getElementById('btn-swap-mode');
+  if (btn) {
+    btn.textContent = '🔄 笼位对调';
+    btn.className = 'text-xs px-3 py-1.5 rounded-lg border transition '
+      + 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50';
+  }
+
+  renderCageList();
+  updateBadges();
+  showToast(`✅ 已对调：${labelA}（${miceInA.length}只）⇄ ${labelB}（${miceInB.length}只）`);
+}
+
+// ══════════════════════════════════════════════════════
+//  PATCH D — 笼位批量操作
+// ══════════════════════════════════════════════════════
+
+let cageBatchMode    = false;
+let cageSelected     = new Set();
+let cageSearchField = 'all';  // 'all' | 'id' | 'name' | 'location' | 'mouseId'
+
+function toggleCageBatch() {
+  cageBatchMode = !cageBatchMode;
+  cageSelected.clear();
+  renderTab();
+}
+
+function toggleCageSelect(id) {
+  cageSelected.has(id) ? cageSelected.delete(id) : cageSelected.add(id);
+  const cb = document.getElementById(`cage-cb-${id}`);
+  if (cb) cb.checked = cageSelected.has(id);
+  updateCageBatchBar();
+}
+
+function toggleSelectAllCages() {
+  const sorted = getSortedCages();
+  if (cageSelected.size === sorted.length && sorted.length > 0) {
+    cageSelected.clear();
+  } else {
+    sorted.forEach(c => cageSelected.add(c.id));
+  }
+  renderCageList();
+  updateCageBatchBar();
+}
+
+function updateCageBatchBar() {
+  const bar = document.getElementById('cage-batch-bar');
+  if (!bar) return;
+  const n = cageSelected.size;
+  const allCount = getSortedCages().length;
+
+  // 同步全选按钮文字
+  const allBtn = document.getElementById('cage-select-all-btn');
+  if (allBtn) {
+    allBtn.textContent = (n === allCount && allCount > 0) ? '取消全选' : '全选';
+  }
+
+  bar.innerHTML = n === 0
+    ? '<span class="text-xs text-gray-400">请先勾选笼位</span>'
+    : `
+      <span class="text-xs font-semibold text-gray-700">已选 ${n} 个</span>
+      <div class="flex gap-2 flex-wrap">
+        <button class="text-xs bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg
+                       border border-indigo-200 hover:bg-indigo-100 transition"
+          onclick="batchEditCageLine()">✏️ 批量修改品系</button>
+        <button class="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg
+                       border border-red-200 hover:bg-red-100 transition"
+          onclick="batchDeleteCages()">🗑 批量删除</button>
+      </div>`;
+}
+
+async function batchEditCageLine() {
+  const lineSuggestions = getLineSuggestions();
+
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">✏️ 批量修改品系</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${cageSelected.size}</strong> 个笼位</p>
+      <label class="${LC}">新品系名称</label>
+      ${suggestInput('batch-cage-line-input', lineSuggestions, 'C57BL/6')}
+      <div class="flex gap-2 justify-end mt-4">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchCageLine(this)">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+async function confirmBatchCageLine(btn) {
+  const val = document.getElementById('batch-cage-line-input')?.value.trim();
+  if (!val) { showToast('⚠️ 请填写品系名称'); return; }
+  const overlay = btn.closest('.fixed');
+  const ids = [...cageSelected];
+  const count = ids.length;                        // 修复：先记录数量
+  for (const id of ids) {
+    const c = state.cages.find(x => x.id === id); if (!c) continue;
+    c.line      = val;
+    c.updatedAt = getToday();
+    await dbPut('cages', c);
+  }
+  overlay?.remove();
+  cageSelected.clear();
+  cageBatchMode = false;
+  renderTab();
+  showToast(`✅ 已更新 ${count} 个笼位的品系为 ${val}`);  // 修复：用提前记录的 count
+}
+
+async function batchDeleteCages() {
+  const ids = [...cageSelected];
+  const count = ids.length;
+  const blocked = ids.filter(id =>
+    state.mice.some(m => m.cageId === id && m.status === 'alive')
+  );
+  if (blocked.length > 0) {
+    showToast(`⚠️ ${blocked.map(cageLabel).join('、')} 内有存活小鼠，请先转移`);
+    return;
+  }
+  if (!confirm(`确定删除选中的 ${count} 个笼位？此操作不可撤销。`)) return;
+  for (const id of ids) {
+    await dbDelete('cages', id);
+    state.cages = state.cages.filter(c => c.id !== id);
+  }
+  cageSelected.clear();
+  cageBatchMode = false;
+  renderTab();
+  updateBadges();
+  showToast(`🗑 已删除 ${count} 个笼位`);
+}
+
+// ══════════════════════════════════════════════════════
+//  PATCH E — 小鼠批量操作
+// ══════════════════════════════════════════════════════
+
+let mouseBatchMode = false;
+let mouseSelected  = new Set();
+
+function toggleMouseBatch() {
+  mouseBatchMode = !mouseBatchMode;
+  mouseSelected.clear();
+  renderTab();
+}
+
+function setMouseSearchField(val) {
+  mouseSearchField = val;
+  const el = document.getElementById('main-content');
+  renderMice(el);
+}
+
+function setMouseFilterStatus(val) {
+  mouseFilterStatus = val;
+  const el = document.getElementById('main-content');
+  renderMice(el);
+}
+
+function setMouseFilterSex(val) {
+  mouseFilterSex = val;
+  const el = document.getElementById('main-content');
+  renderMice(el);
+}
+
+function setCageSearchField(val) {
+  cageSearchField = val;
+  const el = document.getElementById('main-content');
+  renderCages(el);
+}
+
+function toggleMouseSelect(id) {
+  mouseSelected.has(id) ? mouseSelected.delete(id) : mouseSelected.add(id);
+  const cb = document.getElementById(`mouse-cb-${id}`);
+  if (cb) cb.checked = mouseSelected.has(id);
+  updateMouseBatchBar();
+}
+
+function toggleSelectAllMice() {
+  const q = (document.getElementById('mouse-search')?.value || '').toLowerCase();
+  const filtered = state.mice.filter(m =>
+    m.name.toLowerCase().includes(q) ||
+    (m.genotype || '').toLowerCase().includes(q) ||
+    m.cageId.toLowerCase().includes(q) ||
+    m.id.toLowerCase().includes(q)
+  );
+  if (mouseSelected.size === filtered.length && filtered.length > 0) {
+    mouseSelected.clear();
+  } else {
+    filtered.forEach(m => mouseSelected.add(m.id));
+  }
+  renderMouseList();
+  updateMouseBatchBar();
+}
+
+function updateMouseBatchBar() {
+  const bar = document.getElementById('mouse-batch-bar');
+  if (!bar) return;
+  const n = mouseSelected.size;
+
+  const q = (document.getElementById('mouse-search')?.value || '').toLowerCase();
+  const filteredCount = state.mice.filter(m => {
+    const matchesStatus = mouseFilterStatus === 'all' || m.status === mouseFilterStatus;
+    const matchesSex    = mouseFilterSex    === 'all' || m.sex    === mouseFilterSex;
+    const matchesKw     = !q ||
+      m.id.toLowerCase().includes(q) ||
+      m.name.toLowerCase().includes(q) ||
+      (m.genotype || '').toLowerCase().includes(q) ||
+      m.cageId.toLowerCase().includes(q);
+    return matchesStatus && matchesSex && matchesKw;
+  }).length;
+
+  const allBtn = document.getElementById('mouse-select-all-btn');
+  if (allBtn) {
+    allBtn.textContent =
+      (n === filteredCount && filteredCount > 0) ? '取消全选' : '全选';
+  }
+
+  if (n === 0) {
+    bar.innerHTML = '<span class="text-xs text-gray-400">请先勾选小鼠</span>';
+    return;
+  }
+
+  const btn = (color, icon, label, fn) =>
+    `<button class="text-xs bg-${color}-50 text-${color}-700 px-3 py-1.5 rounded-lg
+                    border border-${color}-200 hover:bg-${color}-100 transition"
+      onclick="${fn}">${icon} ${label}</button>`;
+
+  bar.innerHTML = `
+    <span class="text-xs font-semibold text-gray-700 whitespace-nowrap">已选 ${n} 只</span>
+    <div class="flex gap-2 flex-wrap">
+      ${btn('indigo', '🏠', '转移笼位',    'batchMoveMice()')}
+      ${btn('purple', '🧬', '修改基因型',  'batchEditGenotype()')}
+      ${btn('yellow', '📋', '修改状态',    'batchEditStatus()')}
+      ${btn('sky',    '📅', '修改出生日期','batchEditDob()')}
+      ${btn('pink',   '⚥',  '修改性别',    'batchEditSex()')}
+      ${btn('teal',   '👨', '修改父亲',    'batchEditFather()')}
+      ${btn('teal',   '👩', '修改母亲',    'batchEditMother()')}
+      ${btn('red',    '🗑', '删除',        'batchDeleteMice()')}
+    </div>`;
+}
+
+
+async function batchMoveMice() {
+  const opts = [
+    ...state.cages.map(c =>
+      `<option value="${c.id}">${c.label} — ${c.location}</option>`),
+    `<option value="${DECEASED_CAGE_ID}">${DECEASED_CAGE_LABEL}</option>`,
+  ].join('');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">🏠 批量转移笼位</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠</p>
+      <label class="${LC}">目标笼位</label>
+      <select id="batch-cage-sel" class="${IC} mb-4">
+        <option value="">选择目标笼位</option>
+        ${opts}
+      </select>
+      <div class="flex gap-2 justify-end">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchMove(this)">✅ 确认转移</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+async function confirmBatchMove(btn) {
+  const cageId = document.getElementById('batch-cage-sel').value;
+  if (!cageId) { showToast('⚠️ 请选择目标笼位'); return; }
+  const overlay = btn.closest('.fixed');
+  const ids = [...mouseSelected];
+  const count = ids.length;
+  for (const id of ids) {
+    const m = state.mice.find(x => x.id === id); if (!m) continue;
+    m.cageId    = cageId;
+    m.updatedAt = getToday();
+    await dbPut('mice', m);
+  }
+  overlay?.remove();
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  updateBadges();
+  const dest = cageId === DECEASED_CAGE_ID
+    ? DECEASED_CAGE_LABEL
+    : cageLabel(cageId);
+  showToast(`✅ 已将 ${count} 只小鼠转移至 ${dest}`);
+}
+
+async function batchEditGenotype() {
+  const suggestions = getGenotypeSuggestions();
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">🧬 批量修改基因型</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠</p>
+      <label class="${LC}">新基因型</label>
+      ${suggestInput('batch-geno-input', suggestions, 'WT/KO')}
+      <div class="flex gap-2 justify-end mt-4">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchGenotype(this)">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+async function confirmBatchGenotype(btn) {
+  const val = document.getElementById('batch-geno-input')?.value.trim();
+  if (!val) { showToast('⚠️ 请填写基因型'); return; }
+  const overlay = btn.closest('.fixed');
+  const ids = [...mouseSelected];
+  const count = ids.length;
+  for (const id of ids) {
+    const m = state.mice.find(x => x.id === id); if (!m) continue;
+    m.genotype  = val;
+    m.updatedAt = getToday();
+    await dbPut('mice', m);
+  }
+  overlay?.remove();
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  showToast(`✅ 已更新 ${count} 只小鼠的基因型为 ${val}`);
+}
+
+async function batchEditStatus() {
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">📋 批量修改状态</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠</p>
+      <label class="${LC}">新状态</label>
+      <select id="batch-status-sel" class="${IC} mb-4"
+        onchange="onBatchStatusChange(this)">
+        <option value="alive">存活</option>
+        <option value="transferred">转移</option>
+        <option value="dead">死亡</option>
+      </select>
+      <div id="batch-status-cage-wrap" class="hidden">
+        <label class="${LC}">同时转移至笼位</label>
+        <select id="batch-status-cage" class="${IC} mb-4">
+          <option value="">不变更笼位</option>
+          ${state.cages.map(c =>
+            `<option value="${c.id}">${c.label} — ${c.location}</option>`
+          ).join('')}
+          <option value="${DECEASED_CAGE_ID}">${DECEASED_CAGE_LABEL}</option>
+        </select>
+      </div>
+      <div class="flex gap-2 justify-end">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchStatus(this)">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+function onBatchStatusChange(sel) {
+  const wrap    = document.getElementById('batch-status-cage-wrap');
+  const cageSel = document.getElementById('batch-status-cage');
+  if (!wrap || !cageSel) return;
+  if (sel.value === 'dead') {
+    wrap.classList.remove('hidden');
+    cageSel.value = DECEASED_CAGE_ID;
+  } else if (sel.value === 'transferred') {
+    wrap.classList.remove('hidden');
+    cageSel.value = '';
+  } else {
+    wrap.classList.add('hidden');
+  }
+}
+
+async function confirmBatchStatus(btn) {
+  const status  = document.getElementById('batch-status-sel').value;
+  const cageId  = document.getElementById('batch-status-cage')?.value || '';
+  const overlay = btn.closest('.fixed');
+  const ids     = [...mouseSelected];
+  const count   = ids.length;
+  for (const id of ids) {
+    const m = state.mice.find(x => x.id === id); if (!m) continue;
+    m.status    = status;
+    if (cageId) m.cageId = cageId;
+    m.updatedAt = getToday();
+    await dbPut('mice', m);
+  }
+  overlay?.remove();
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  updateBadges();
+  showToast(`✅ 已更新 ${count} 只小鼠的状态`);
+}
+
+async function batchDeleteMice() {
+  const ids   = [...mouseSelected];
+  const count = ids.length;
+  if (!confirm(`确定删除选中的 ${count} 只小鼠？此操作不可撤销。`)) return;
+  for (const id of ids) {
+    await dbDelete('mice', id);
+    state.mice = state.mice.filter(m => m.id !== id);
+  }
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  updateBadges();
+  showToast(`🗑 已删除 ${count} 只小鼠`);
+}
+async function batchEditDob() {
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">📅 批量修改出生日期</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠</p>
+      <label class="${LC}">出生日期</label>
+      <input id="batch-dob-input" type="date" class="${IC} mb-4"
+        value="${getToday()}" max="${getToday()}"/>
+      <div class="flex gap-2 justify-end">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchDob(this)">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+async function confirmBatchDob(btn) {
+  const val = document.getElementById('batch-dob-input')?.value;
+  if (!val) { showToast('⚠️ 请选择日期'); return; }
+  const overlay = btn.closest('.fixed');
+  const ids = [...mouseSelected];
+  const count = ids.length;
+  for (const id of ids) {
+    const m = state.mice.find(x => x.id === id); if (!m) continue;
+    m.dob       = val;
+    m.updatedAt = getToday();
+    await dbPut('mice', m);
+  }
+  overlay?.remove();
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  showToast(`✅ 已更新 ${count} 只小鼠的出生日期为 ${val}`);
+}
+
+// ── 批量修改性别 ──────────────────────────────────────────
+async function batchEditSex() {
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">⚥ 批量修改性别</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠</p>
+      <div class="flex gap-3 mb-4">
+        <label class="flex-1 flex items-center justify-center gap-2 border-2 rounded-xl py-3
+                      cursor-pointer transition has-[:checked]:border-blue-400
+                      has-[:checked]:bg-blue-50 border-gray-200">
+          <input type="radio" name="batch-sex" value="M" class="accent-blue-500"/>
+          <span class="text-blue-500 font-bold text-lg">♂</span>
+          <span class="text-sm text-gray-700">雄</span>
+        </label>
+        <label class="flex-1 flex items-center justify-center gap-2 border-2 rounded-xl py-3
+                      cursor-pointer transition has-[:checked]:border-pink-400
+                      has-[:checked]:bg-pink-50 border-gray-200">
+          <input type="radio" name="batch-sex" value="F" class="accent-pink-500"/>
+          <span class="text-pink-500 font-bold text-lg">♀</span>
+          <span class="text-sm text-gray-700">雌</span>
+        </label>
+      </div>
+      <div class="flex gap-2 justify-end">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchSex(this)">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+async function confirmBatchSex(btn) {
+  const sel = document.querySelector('input[name="batch-sex"]:checked');
+  if (!sel) { showToast('⚠️ 请选择性别'); return; }
+  const val = sel.value;
+  const overlay = btn.closest('.fixed');
+  const ids = [...mouseSelected];
+  const count = ids.length;
+  for (const id of ids) {
+    const m = state.mice.find(x => x.id === id); if (!m) continue;
+    m.sex       = val;
+    m.updatedAt = getToday();
+    await dbPut('mice', m);
+  }
+  overlay?.remove();
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  showToast(`✅ 已将 ${count} 只小鼠性别更新为 ${val === 'M' ? '♂ 雄' : '♀ 雌'}`);
+}
+
+// ── 批量修改父亲 ──────────────────────────────────────────
+async function batchEditFather() {
+  const males = state.mice.filter(m => m.sex === 'M' && m.status === 'alive');
+  const opts  = [
+    '<option value="">— 不修改 —</option>',
+    '<option value="__clear__">🚫 清空父亲</option>',
+    ...males.map(m =>
+      `<option value="${m.id}">${m.name} (${m.id})${m.genotype ? ' · ' + m.genotype : ''}</option>`)
+  ].join('');
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">👨 批量修改父亲</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠
+        <br><span class="text-gray-400">仅显示存活雄鼠</span></p>
+      <label class="${LC}">选择父亲</label>
+      <select id="batch-father-sel" class="${IC} mb-4">${opts}</select>
+      <div class="flex gap-2 justify-end">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchParent(this,'fatherId')">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+// ── 批量修改母亲 ──────────────────────────────────────────
+async function batchEditMother() {
+  const females = state.mice.filter(m => m.sex === 'F' && m.status === 'alive');
+  const opts    = [
+    '<option value="">— 不修改 —</option>',
+    '<option value="__clear__">🚫 清空母亲</option>',
+    ...females.map(m =>
+      `<option value="${m.id}">${m.name} (${m.id})${m.genotype ? ' · ' + m.genotype : ''}</option>`)
+  ].join('');
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center';
+  overlay.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-80 max-w-full mx-4">
+      <h3 class="font-bold text-gray-800 mb-3">👩 批量修改母亲</h3>
+      <p class="text-xs text-gray-500 mb-3">已选 <strong>${mouseSelected.size}</strong> 只小鼠
+        <br><span class="text-gray-400">仅显示存活雌鼠</span></p>
+      <label class="${LC}">选择母亲</label>
+      <select id="batch-mother-sel" class="${IC} mb-4">${opts}</select>
+      <div class="flex gap-2 justify-end">
+        <button class="${BS}" onclick="this.closest('.fixed').remove()">取消</button>
+        <button class="${BP}" onclick="confirmBatchParent(this,'motherId')">✅ 确认</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+// ── 父母共用确认函数 ──────────────────────────────────────
+async function confirmBatchParent(btn, field) {
+  const selId = field === 'fatherId' ? 'batch-father-sel' : 'batch-mother-sel';
+  const val   = document.getElementById(selId)?.value;
+  if (!val) { showToast('⚠️ 请选择选项'); return; }
+  const overlay = btn.closest('.fixed');
+  const ids     = [...mouseSelected];
+  const count   = ids.length;
+  const newVal  = val === '__clear__' ? '' : val;
+  for (const id of ids) {
+    const m = state.mice.find(x => x.id === id); if (!m) continue;
+    m[field]    = newVal;
+    m.updatedAt = getToday();
+    await dbPut('mice', m);
+  }
+  overlay?.remove();
+  mouseSelected.clear();
+  mouseBatchMode = false;
+  renderTab();
+  const label = field === 'fatherId' ? '父亲' : '母亲';
+  const desc  = val === '__clear__'
+    ? `清空了 ${count} 只小鼠的${label}`
+    : `更新了 ${count} 只小鼠的${label}`;
+  showToast(`✅ 已${desc}`);
+}
+// ══════════════════════════════════════════════════════
+//  SECTION 6 — 🏠 笼位（编辑 + 视图切换 + 多维排序）
+// ══════════════════════════════════════════════════════
+
+// 视图 & 排序状态
+let cageViewMode  = 'list';           // 'list' | 'grid2' | 'grid3'
+let cageSortKey   = 'id';             // 排序字段
+let cageSortDir   = 'asc';            // 'asc' | 'desc'
+
+// ── 排序配置表 ──────────────────────────────────────
+const CAGE_SORT_OPTIONS = [
+  { key: 'id',         label: '笼位编号' },
+  { key: 'location',   label: '位置'     },
+  { key: 'line',       label: '品系'     },
+  { key: 'cageType',   label: '笼位类型' },
+  { key: 'updatedAt',  label: '修改日期' },
+  { key: 'createdAt',  label: '创建日期' },
+  { key: 'mouseCount', label: '小鼠数量' },
+];
+
+// ── 排序核心函数 ─────────────────────────────────────
+function getSortedCages() {
+  const arr = [...state.cages];
+
+  arr.sort((a, b) => {
+    let va, vb;
+
+    if (cageSortKey === 'mouseCount') {
+      va = state.mice.filter(m => m.cageId === a.id && m.status === 'alive').length;
+      vb = state.mice.filter(m => m.cageId === b.id && m.status === 'alive').length;
+    } else if (cageSortKey === 'cageType') {
+      // 繁育笼 < 正常笼（繁育笼排前面）
+      const typeOrder = { breeding: 0, normal: 1, '': 2 };
+      va = typeOrder[a.cageType || ''] ?? 2;
+      vb = typeOrder[b.cageType || ''] ?? 2;
+    } else {
+      va = (a[cageSortKey] || '').toString().toLowerCase();
+      vb = (b[cageSortKey] || '').toString().toLowerCase();
+      // 自然排序（C1 < C2 < C10 而不是 C1 < C10 < C2）
+      return cageSortDir === 'asc'
+        ? va.localeCompare(vb, 'zh', { numeric: true })
+        : vb.localeCompare(va, 'zh', { numeric: true });
+    }
+
+    // 数字排序
+    return cageSortDir === 'asc' ? va - vb : vb - va;
+  });
+
+  return arr;
+}
+
+// ── 主渲染入口 ───────────────────────────────────────
+function renderCages(el) {
+  const tagBase = 'text-xs px-2.5 py-1 rounded-full border transition cursor-pointer select-none';
+  const tagOn   = 'bg-indigo-600 text-white border-indigo-600';
+  const tagOff  = 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300 hover:text-indigo-500';
+
+  const fieldTag = (val, label) =>
+    `<button class="${tagBase} ${cageSearchField === val ? tagOn : tagOff}"
+      onclick="setCageSearchField('${val}')">${label}</button>`;
+
+  el.innerHTML = `
+    <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
+      <h2 class="font-bold text-gray-700">笼位列表</h2>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex rounded-lg border border-gray-200 overflow-hidden text-xs">
+          <button id="view-list"  onclick="setCageView('list')"
+            class="px-2 py-1.5 transition hover:bg-gray-100" title="单列">☰</button>
+          <button id="view-grid2" onclick="setCageView('grid2')"
+            class="px-2 py-1.5 transition hover:bg-gray-100 border-l border-gray-200" title="两列">⊞</button>
+          <button id="view-grid3" onclick="setCageView('grid3')"
+            class="px-2 py-1.5 transition hover:bg-gray-100 border-l border-gray-200" title="自适应">⊡</button>
+        </div>
+        <button id="btn-swap-mode" onclick="toggleSwapMode()"
+          class="text-xs px-3 py-1.5 rounded-lg border transition
+                 bg-white text-gray-600 border-gray-200 hover:bg-gray-50">
+          🔄 笼位对调
+        </button>
+        <button onclick="toggleCageBatch()"
+          class="text-xs px-3 py-1.5 rounded-lg border transition
+                 ${cageBatchMode
+                   ? 'bg-orange-100 text-orange-700 border-orange-300 font-semibold'
+                   : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">
+          ${cageBatchMode ? '❌ 退出批量' : '☑️ 批量操作'}
+        </button>
+        <button class="${BP}" onclick="showCageForm()">+ 新增笼位</button>
+      </div>
+    </div>
+
+    <!-- 批量操作栏 -->
+    ${cageBatchMode ? `
+      <div class="bg-orange-50 border border-orange-200 rounded-xl px-4 py-2.5 mb-3
+                  flex items-center gap-3 flex-wrap">
+        <button id="cage-select-all-btn" onclick="toggleSelectAllCages()"
+          class="text-xs text-indigo-600 hover:underline whitespace-nowrap">全选</button>
+        <div id="cage-batch-bar" class="flex items-center gap-3 flex-wrap flex-1">
+          <span class="text-xs text-gray-400">请先勾选笼位</span>
+        </div>
+      </div>` : ''}
+
+    <!-- 对调提示条 -->
+    ${swapMode ? `
+      <div class="bg-yellow-50 border border-yellow-300 rounded-xl px-4 py-2.5 mb-3
+                  flex items-center gap-2 text-sm text-yellow-800">
+        🔄
+        ${swapFirstCage
+          ? `已选中 <strong>${cageLabel(swapFirstCage)}</strong>，请点击第二个笼位完成对调`
+          : '请点击第一个笼位'}
+        <button onclick="toggleSwapMode()"
+          class="ml-auto text-xs text-yellow-600 hover:underline">取消</button>
+      </div>` : ''}
+
+    <!-- 搜索范围 Tag -->
+    <div class="flex items-center gap-1.5 flex-wrap mb-2">
+      <span class="text-xs text-gray-400 whitespace-nowrap">搜索范围：</span>
+      ${fieldTag('all',      '全部')}
+      ${fieldTag('id',       '笼位号')}
+      ${fieldTag('name',     '笼位名')}
+      ${fieldTag('location', '位置')}
+      ${fieldTag('mouseId',  '鼠号')}
+    </div>
+
+    <!-- 搜索框 -->
+    <input id="cage-search" class="${IC} mb-3"
+      placeholder="${
+        cageSearchField === 'all'      ? '🔍 搜索全部字段...' :
+        cageSearchField === 'id'       ? '🔍 搜索笼位号...'   :
+        cageSearchField === 'name'     ? '🔍 搜索笼位名...'   :
+        cageSearchField === 'location' ? '🔍 搜索位置...'     :
+                                         '🔍 搜索笼内鼠号...'
+      }"
+      oninput="renderCageList()"/>
+
+    <!-- 排序控制栏 -->
+    <div class="bg-white rounded-xl border border-gray-100 shadow-sm px-3 py-2 mb-3
+                flex items-center gap-2 flex-wrap">
+      <span class="text-xs text-gray-400 font-semibold whitespace-nowrap">排序：</span>
+      <div class="flex flex-wrap gap-1 flex-1">
+        ${CAGE_SORT_OPTIONS.map(opt => `
+          <button id="sort-btn-${opt.key}"
+            onclick="setCageSort('${opt.key}')"
+            class="text-xs px-2.5 py-1 rounded-full border transition sort-cage-btn">
+            ${opt.label}
+          </button>`).join('')}
+      </div>
+      <button id="sort-dir-btn" onclick="toggleCageSortDir()"
+        class="text-xs px-2.5 py-1 rounded-full border border-gray-200
+               bg-gray-50 text-gray-600 hover:bg-gray-100 transition
+               whitespace-nowrap flex-shrink-0">
+      </button>
+    </div>
+
+    <div id="cage-form-area"></div>
+    <div id="cage-list"></div>`;
+
+  applyCageViewButtons();
+  applySortButtons();
+  renderCageList();
+}
+
+// ── 视图按钮高亮 ─────────────────────────────────────
+function applyCageViewButtons() {
+  ['list','grid2','grid3'].forEach(m => {
+    const btn = document.getElementById('view-' + m);
+    if (!btn) return;
+    if (m === cageViewMode) {
+      btn.classList.add('bg-indigo-100','text-indigo-700','font-semibold');
+      btn.classList.remove('bg-white','text-gray-500');
+    } else {
+      btn.classList.remove('bg-indigo-100','text-indigo-700','font-semibold');
+      btn.classList.add('bg-white','text-gray-500');
+    }
+  });
+}
+
+// ── 排序按钮高亮 + 方向按钮文字 ─────────────────────
+function applySortButtons() {
+  CAGE_SORT_OPTIONS.forEach(opt => {
+    const btn = document.getElementById('sort-btn-' + opt.key);
+    if (!btn) return;
+    if (opt.key === cageSortKey) {
+      btn.className = 'text-xs px-2.5 py-1 rounded-full border transition sort-cage-btn '
+        + 'bg-indigo-600 text-white border-indigo-600 font-semibold';
+    } else {
+      btn.className = 'text-xs px-2.5 py-1 rounded-full border transition sort-cage-btn '
+        + 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50';
+    }
+  });
+  const dirBtn = document.getElementById('sort-dir-btn');
+  if (dirBtn) dirBtn.textContent = cageSortDir === 'asc' ? '↑ 正序' : '↓ 倒序';
+}
+
+// ── 切换排序字段（同字段再点则切换方向）────────────
+function setCageSort(key) {
+  if (cageSortKey === key) {
+    cageSortDir = cageSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    cageSortKey = key;
+    cageSortDir = 'asc';
+  }
+  applySortButtons();
+  renderCageList();
+}
+
+// ── 切换正序/倒序 ────────────────────────────────────
+function toggleCageSortDir() {
+  cageSortDir = cageSortDir === 'asc' ? 'desc' : 'asc';
+  applySortButtons();
+  renderCageList();
+}
+
+// ── 切换视图 ─────────────────────────────────────────
+function setCageView(mode) {
+  cageViewMode = mode;
+  applyCageViewButtons();
+  renderCageList();
+}
+
+// ── 笼位列表渲染 ─────────────────────────────────────
+function renderCageList() {
+  const el = document.getElementById('cage-list'); if (!el) return;
+
+  const gridClass = {
+    list:  'space-y-3',
+    grid2: 'grid grid-cols-2 gap-3',
+    grid3: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3',
+  }[cageViewMode];
+  el.className = gridClass;
+
+  // ── 搜索过滤 ──────────────────────────────────────────
+  const q = (document.getElementById('cage-search')?.value || '').toLowerCase().trim();
+
+  const matchesKeyword = c => {
+    if (!q) return true;
+    switch (cageSearchField) {
+      case 'id':       return c.id.toLowerCase().includes(q);
+      case 'name':     return (c.name || c.label || '').toLowerCase().includes(q);
+      case 'location': return (c.location || '').toLowerCase().includes(q);
+      case 'mouseId':  return state.mice.some(m =>
+                         m.cageId === c.id && m.id.toLowerCase().includes(q));
+      default:         return (
+        c.id.toLowerCase().includes(q) ||
+        (c.name || c.label || '').toLowerCase().includes(q) ||
+        (c.location || '').toLowerCase().includes(q) ||
+        state.mice.some(m => m.cageId === c.id && m.id.toLowerCase().includes(q))
+      );
+    }
+  };
+  // ─────────────────────────────────────────────────────
+
+  const sorted = getSortedCages().filter(matchesKeyword);
+
+  if (sorted.length === 0) {
+    el.innerHTML = '<p class="text-sm text-gray-400 text-center py-8 col-span-3">暂无笼位，点击右上角新增</p>';
+    return;
+  }
+
+  const CAGE_TYPE_LABEL = { breeding:'🧬 繁育笼', normal:'🏠 正常笼', '':'—' };
+  const CAGE_TYPE_STYLE = {
+    breeding: 'bg-pink-100 text-pink-700',
+    normal:   'bg-gray-100 text-gray-600',
+    '':       'bg-gray-100 text-gray-400',
+  };
+
+  el.innerHTML = sorted.map(cage => {
+    const cm     = state.mice.filter(m => m.cageId === cage.id && m.status === 'alive');
+    const isGrid = cageViewMode !== 'list';
+    const typeLabel = CAGE_TYPE_LABEL[cage.cageType || ''];
+    const typeStyle = CAGE_TYPE_STYLE[cage.cageType || ''];
+    const isSwapSelected = swapMode && swapFirstCage === cage.id;
+    const swapRing = isSwapSelected ? 'ring-2 ring-orange-400 ring-offset-1' : '';
+    const swapCursor = swapMode ? 'cursor-pointer' : '';
+
+    const checkboxHtml = cageBatchMode ? `
+      <input type="checkbox" id="cage-cb-${cage.id}"
+        class="flex-shrink-0 accent-indigo-600 w-4 h-4 mt-0.5"
+        ${cageSelected.has(cage.id) ? 'checked' : ''}
+        onclick="event.stopPropagation(); toggleCageSelect('${cage.id}')"/>` : '';
+
+    const badges = cm.length === 0
+      ? `<span class="text-xs text-gray-400">（空笼）</span>`
+      : isGrid
+        ? `<span class="text-xs text-gray-500">🐭 ${cm.length} 只
+            (${cm.filter(m=>m.sex==='M').length}♂
+             ${cm.filter(m=>m.sex==='F').length}♀)</span>`
+        : cm.map(m =>
+            `<span class="text-xs px-2 py-0.5 rounded-full border font-medium
+              ${m.sex==='M'?'badge-m':'badge-f'}">${m.sex==='M'?'♂':'♀'} ${m.name}</span>`
+          ).join('');
+
+    const editArea = `<div id="cage-edit-${cage.id}"></div>`;
+
+    if (isGrid) {
+      return `
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3
+                    flex flex-col gap-1 ${swapRing} ${swapCursor}
+                    ${isSwapSelected ? 'bg-orange-50' : ''}"
+             onclick="if(swapMode) handleSwapClick('${cage.id}')">
+          <div class="flex justify-between items-start">
+            <div class="flex items-center gap-1.5">
+              ${checkboxHtml}
+              <span class="font-bold text-indigo-700 text-sm">${cage.label}</span>
+            </div>
+            <div class="flex gap-1">
+              <button class="text-indigo-400 hover:text-indigo-600 text-xs px-1"
+                onclick="event.stopPropagation(); showCageEdit('${cage.id}')" title="编辑">✏️</button>
+              <button class="text-red-300 hover:text-red-500 text-xs px-1"
+                onclick="event.stopPropagation(); deleteCage('${cage.id}')" title="删除">🗑</button>
+            </div>
+          </div>
+          ${cage.location ? `<div class="text-xs text-gray-400">${cage.location}</div>` : ''}
+          <div class="flex flex-wrap gap-1 mt-0.5">
+            ${cage.cageType ? `<span class="text-xs px-1.5 py-0.5 rounded-full ${typeStyle}">${typeLabel}</span>` : ''}
+            ${cage.line     ? `<span class="text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">${cage.line}</span>` : ''}
+          </div>
+          <div class="mt-1 flex flex-wrap gap-1">${badges}</div>
+          ${cage.notes ? `<p class="text-xs text-gray-400 truncate">${cage.notes}</p>` : ''}
+          ${editArea}
+        </div>`;
+    } else {
+      return `
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4
+                    ${swapRing} ${swapCursor} ${isSwapSelected ? 'bg-orange-50' : ''}"
+             onclick="if(swapMode) handleSwapClick('${cage.id}')">
+          <div class="flex justify-between items-start">
+            <div class="flex items-center gap-2 flex-wrap">
+              ${checkboxHtml}
+              <span class="text-base font-bold text-indigo-700">${cage.label}</span>
+              <span class="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">${cage.location || '—'}</span>
+              ${cage.cageType ? `<span class="text-xs px-2 py-0.5 rounded-full ${typeStyle}">${typeLabel}</span>` : ''}
+              ${cage.line     ? `<span class="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">${cage.line}</span>` : ''}
+            </div>
+            <div class="flex gap-2">
+              <button class="${BS} text-xs py-1 px-3"
+                onclick="event.stopPropagation(); showCageEdit('${cage.id}')">✏️ 编辑</button>
+              <button class="${BD}"
+                onclick="event.stopPropagation(); deleteCage('${cage.id}')">🗑 删除</button>
+            </div>
+          </div>
+          ${cage.notes ? `<p class="text-xs text-gray-500 mt-1">${cage.notes}</p>` : ''}
+          <div class="mt-2 flex flex-wrap gap-1">${badges}</div>
+          <div class="text-xs text-gray-300 mt-1 flex gap-3">
+            <span>建立于 ${cage.createdAt}</span>
+            ${cage.updatedAt ? `<span>修改于 ${cage.updatedAt}</span>` : ''}
+          </div>
+          ${editArea}
+        </div>`;
+    }
+  }).join('');
+}
+
+// ── 展开编辑表单（内联，再次点击收起）──────────────
+function showCageEdit(id) {
+  const el = document.getElementById(`cage-edit-${id}`); if (!el) return;
+  if (el.innerHTML.trim() !== '') { el.innerHTML = ''; return; }
+  const cage = state.cages.find(c => c.id === id); if (!cage) return;
+  const lineSuggestions = getLineSuggestions();
+
+  el.innerHTML = `
+    <div class="mt-3 bg-indigo-50 rounded-xl p-3 border border-indigo-100">
+      <div class="text-xs font-semibold text-indigo-700 mb-2">✏️ 编辑笼位</div>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('笼位标签 *', `<input id="ce-label-${id}" class="${IC}" value="${escHtml(cage.label)}"/>`)}
+        ${fld('位置',       `<input id="ce-loc-${id}"   class="${IC}" value="${escHtml(cage.location || '')}"/>`)}
+        ${fld('品系',       suggestInput(`ce-line-${id}`, lineSuggestions, '', cage.line || ''))}
+        ${fld('笼位类型',   `
+          <select id="ce-type-${id}" class="${IC}">
+            <option value=""       ${!cage.cageType||cage.cageType===''?'selected':''}>— 未指定 —</option>
+            <option value="normal"   ${cage.cageType==='normal'  ?'selected':''}>🏠 正常笼</option>
+            <option value="breeding" ${cage.cageType==='breeding'?'selected':''}>🧬 繁育笼</option>
+          </select>`)}
+      </div>
+      ${fld('备注', `<input id="ce-notes-${id}" class="${IC}" value="${escHtml(cage.notes || '')}"/>`)}
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('cage-edit-${id}').innerHTML=''">取消</button>
+        <button class="${BP} text-xs py-1" onclick="saveCageEdit('${id}')">💾 保存</button>
+      </div>
+      <div id="cage-mice-mgr-${id}"></div>
+    </div>`;
+
+  // 立即渲染小鼠管理面板
+  renderCageMiceManager(id);
+}
+
+async function saveCageEdit(id) {
+  const label = document.getElementById(`ce-label-${id}`).value.trim();
+  if (!label) { showToast('⚠️ 笼位标签不能为空'); return; }
+  const cage = state.cages.find(c => c.id === id); if (!cage) return;
+  cage.label    = label;
+  cage.location = document.getElementById(`ce-loc-${id}`).value.trim();
+  cage.line     = document.getElementById(`ce-line-${id}`).value.trim();
+  cage.cageType = document.getElementById(`ce-type-${id}`).value;
+  cage.notes    = document.getElementById(`ce-notes-${id}`).value.trim();
+  cage.updatedAt = getToday();
+  await dbPut('cages', cage);
+  renderCageList();
+  showToast('✅ 笼位信息已更新');
+}
+
+// ── 笼位内嵌小鼠管理面板 ────────────────────────────
+function renderCageMiceManager(cageId) {
+  const el = document.getElementById(`cage-mice-mgr-${cageId}`);
+  if (!el) return;
+
+  const inCage  = state.mice.filter(m => m.cageId === cageId && m.status === 'alive');
+  const outside = state.mice.filter(m => m.cageId !== cageId && m.status === 'alive');
+
+  const miceRow = (m, action) => {
+    const sexColor = m.sex === 'M' ? 'badge-m' : 'badge-f';
+    const sexIcon  = m.sex === 'M' ? '♂' : '♀';
+    const actionBtn = action === 'remove'
+      ? `<button class="text-xs text-red-400 hover:text-red-600 transition px-1"
+           title="移出笼位"
+           onclick="moveMiceCage('${m.id}','','${cageId}')">✕</button>`
+      : `<button class="text-xs text-indigo-400 hover:text-indigo-600 transition px-1"
+           title="移入此笼"
+           onclick="moveMiceCage('${m.id}','${cageId}','')">＋</button>`;
+    return `
+      <div class="flex items-center gap-1.5 bg-white rounded-lg px-2 py-1
+                  border border-gray-100 text-xs">
+        <span class="px-1.5 py-0.5 rounded-full border font-medium ${sexColor}">
+          ${sexIcon} ${m.name}
+        </span>
+        <span class="text-gray-400 truncate max-w-[60px]">${m.genotype || '—'}</span>
+        ${actionBtn}
+      </div>`;
+  };
+
+  el.innerHTML = `
+    <div class="mt-2 bg-gray-50 rounded-xl border border-gray-200 p-3">
+      <div class="text-xs font-semibold text-gray-600 mb-2">🐭 笼内小鼠管理</div>
+
+      <!-- 当前笼内 -->
+      <div class="mb-2">
+        <div class="text-xs text-gray-400 mb-1">
+          当前笼内（${inCage.length} 只存活）
+        </div>
+        ${inCage.length === 0
+          ? `<span class="text-xs text-gray-300">（空笼）</span>`
+          : `<div class="flex flex-wrap gap-1">
+               ${inCage.map(m => miceRow(m, 'remove')).join('')}
+             </div>`}
+      </div>
+
+      <!-- 分隔线 -->
+      <div class="border-t border-gray-200 my-2"></div>
+
+      <!-- 可移入 -->
+      <div>
+        <div class="text-xs text-gray-400 mb-1">
+          可移入（其他笼存活小鼠，点 ＋ 移入）
+        </div>
+        ${outside.length === 0
+          ? `<span class="text-xs text-gray-300">（无可移入小鼠）</span>`
+          : `<div class="flex flex-wrap gap-1 max-h-32 overflow-y-auto">
+               ${outside.map(m => `
+                 <div class="flex items-center gap-1.5 bg-white rounded-lg px-2 py-1
+                             border border-gray-100 text-xs">
+                   <span class="px-1.5 py-0.5 rounded-full border font-medium
+                     ${m.sex === 'M' ? 'badge-m' : 'badge-f'}">
+                     ${m.sex === 'M' ? '♂' : '♀'} ${m.name}
+                   </span>
+                   <span class="text-gray-300 text-xs">🏠${m.cageId}</span>
+                   <button class="text-xs text-indigo-400 hover:text-indigo-600 transition px-1"
+                     title="移入此笼"
+                     onclick="moveMiceCage('${m.id}','${cageId}','')">＋</button>
+                 </div>`).join('')}
+             </div>`}
+      </div>
+    </div>`;
+}
+
+async function moveMiceCage(mouseId, toCageId, fromCageId) {
+  const m = state.mice.find(x => x.id === mouseId); if (!m) return;
+  const oldCage = m.cageId;
+  m.cageId    = toCageId || DECEASED_CAGE_ID;
+  m.updatedAt = getToday();
+  await dbPut('mice', m);
+
+  const destLabel = toCageId
+    ? cageLabel(toCageId)
+    : '（移出，未分配笼位）';
+  showToast(`✅ ${m.name} 已移至 ${destLabel}`);
+
+  // 刷新涉及的两个笼位管理面板（如果都展开着）
+  [oldCage, toCageId].forEach(cid => {
+    if (cid && document.getElementById(`cage-mice-mgr-${cid}`)) {
+      renderCageMiceManager(cid);
+    }
+  });
+  updateBadges();
+}
+
+// ── 新增笼位表单 ─────────────────────────────────────
+function showCageForm() {
+  state.cages.forEach(c => {
+    const el = document.getElementById(`cage-edit-${c.id}`);
+    if (el) el.innerHTML = '';
+  });
+  const lineSuggestions = getLineSuggestions();
+  document.getElementById('cage-form-area').innerHTML = `
+    <div class="bg-white rounded-2xl shadow p-4 border border-indigo-100 mb-4">
+      <h3 class="font-semibold text-indigo-700 mb-1">新增笼位</h3>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('笼位编号 *', `<input id="cf-label" class="${IC}" placeholder="C003"/>`)}
+        ${fld('位置',       `<input id="cf-loc"   class="${IC}" placeholder="Rack B-1"/>`)}
+        ${fld('品系',       suggestInput('cf-line', lineSuggestions, 'C57BL/6'))}
+        ${fld('笼位类型',   `
+          <select id="cf-type" class="${IC}">
+            <option value="">— 未指定 —</option>
+            <option value="normal">🏠 正常笼</option>
+            <option value="breeding">🧬 繁育笼</option>
+          </select>`)}
+      </div>
+      ${fld('备注', `<input id="cf-notes" class="${IC}"/>`)}
+      <div class="flex gap-2 justify-end mt-3">
+        <button class="${BS}"
+          onclick="document.getElementById('cage-form-area').innerHTML=''">取消</button>
+        <button class="${BP}" onclick="saveCage()">💾 保存</button>
+      </div>
+    </div>`;
+}
+
+async function saveCage() {
+  const label = document.getElementById('cf-label').value.trim();
+  if (!label) { showToast('⚠️ 请填写笼位编号'); return; }
+  const cage = {
+    id:        genId('C', state.cages),
+    label,
+    location:  document.getElementById('cf-loc').value.trim(),
+    line:      document.getElementById('cf-line').value.trim(),
+    cageType:  document.getElementById('cf-type').value,
+    notes:     document.getElementById('cf-notes').value.trim(),
+    createdAt: getToday(),
+    updatedAt: '',
+  };
+  await dbPut('cages', cage);
+  state.cages.push(cage);
+  document.getElementById('cage-form-area').innerHTML = '';
+  renderCageList(); updateBadges(); showToast('✅ 笼位已保存至本地数据库');
+}
+
+async function deleteCage(id) {
+  const occupants = state.mice.filter(m => m.cageId === id && m.status === 'alive');
+  if (occupants.length > 0) {
+    showToast(`⚠️ 笼内还有 ${occupants.length} 只存活小鼠，请先转移后再删除`);
+    return;
+  }
+  if (!confirm('确定删除此笼位？')) return;
+  await dbDelete('cages', id);
+  state.cages = state.cages.filter(c => c.id !== id);
+  renderCageList(); updateBadges(); showToast('🗑 已删除');
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 7 — 🐭 小鼠（编辑 + 视图切换 + 多维排序）
+// ══════════════════════════════════════════════════════
+
+// 视图 & 排序状态
+let mouseViewMode = 'list';
+let mouseSortKey  = 'id';
+let mouseSortDir  = 'asc';
+let mouseSearchField  = 'all';
+let mouseFilterStatus = 'all';
+let mouseFilterSex    = 'all';
+
+// ── 排序配置表 ──────────────────────────────────────
+const MOUSE_SORT_OPTIONS = [
+  { key: 'id',         label: '鼠号'     },
+  { key: 'name',       label: '名称'     },
+  { key: 'sex',        label: '性别'     },
+  { key: 'dob',        label: '出生日期' },
+  { key: 'genotype',   label: '基因型'   },
+  { key: 'cageId',     label: '笼位'     },
+  { key: 'status',     label: '状态'     },
+  { key: 'updatedAt',  label: '修改日期' },
+];
+
+// ── 排序核心函数 ─────────────────────────────────────
+function getSortedMice(list) {
+  const arr = [...list];
+  arr.sort((a, b) => {
+    let va, vb;
+
+    if (cageSortKey === 'mouseCount') {
+      // 不适用于小鼠，保留占位
+      return 0;
+    } else if (mouseSortKey === 'sex') {
+      // 雄(M) < 雌(F)
+      const sexOrder = { M: 0, F: 1 };
+      va = sexOrder[a.sex] ?? 2;
+      vb = sexOrder[b.sex] ?? 2;
+      return mouseSortDir === 'asc' ? va - vb : vb - va;
+    } else if (mouseSortKey === 'status') {
+      // alive < transferred < dead
+      const statusOrder = { alive: 0, transferred: 1, dead: 2 };
+      va = statusOrder[a.status] ?? 3;
+      vb = statusOrder[b.status] ?? 3;
+      return mouseSortDir === 'asc' ? va - vb : vb - va;
+    } else {
+      va = (a[mouseSortKey] || '').toString().toLowerCase();
+      vb = (b[mouseSortKey] || '').toString().toLowerCase();
+      return mouseSortDir === 'asc'
+        ? va.localeCompare(vb, 'zh', { numeric: true })
+        : vb.localeCompare(va, 'zh', { numeric: true });
+    }
+  });
+  return arr;
+}
+
+// ── 主渲染入口 ───────────────────────────────────────
+function renderMice(el) {
+  const tagBase = 'text-xs px-2.5 py-1 rounded-full border transition cursor-pointer select-none';
+  const tagOn   = 'bg-indigo-600 text-white border-indigo-600';
+  const tagOff  = 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300 hover:text-indigo-500';
+
+  const fieldTag = (val, label) =>
+    `<button class="${tagBase} ${mouseSearchField === val ? tagOn : tagOff}"
+      onclick="setMouseSearchField('${val}')">${label}</button>`;
+
+  const statusTag = (val, label) =>
+    `<button class="${tagBase} ${mouseFilterStatus === val ? tagOn : tagOff}"
+      onclick="setMouseFilterStatus('${val}')">${label}</button>`;
+
+  const sexTag = (val, label) =>
+    `<button class="${tagBase} ${mouseFilterSex === val ? tagOn : tagOff}"
+      onclick="setMouseFilterSex('${val}')">${label}</button>`;
+
+  el.innerHTML = `
+    <!-- 顶部标题栏 -->
+    <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
+      <h2 class="font-bold text-gray-700">小鼠档案</h2>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex rounded-lg border border-gray-200 overflow-hidden text-xs">
+          <button id="mview-list"  onclick="setMouseView('list')"
+            class="px-2 py-1.5 transition hover:bg-gray-100" title="单列">☰</button>
+          <button id="mview-grid2" onclick="setMouseView('grid2')"
+            class="px-2 py-1.5 transition hover:bg-gray-100 border-l border-gray-200" title="两列">⊞</button>
+          <button id="mview-grid3" onclick="setMouseView('grid3')"
+            class="px-2 py-1.5 transition hover:bg-gray-100 border-l border-gray-200" title="自适应">⊡</button>
+        </div>
+        <button onclick="toggleMouseBatch()"
+          class="text-xs px-3 py-1.5 rounded-lg border transition
+                 ${mouseBatchMode
+                   ? 'bg-orange-100 text-orange-700 border-orange-300 font-semibold'
+                   : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}">
+          ${mouseBatchMode ? '❌ 退出批量' : '☑️ 批量操作'}
+        </button>
+        <button class="${BP}" onclick="showMouseForm()">+ 新增小鼠</button>
+      </div>
+    </div>
+
+    <!-- 批量操作栏 -->
+    ${mouseBatchMode ? `
+      <div class="bg-orange-50 border border-orange-200 rounded-xl px-4 py-2.5 mb-3
+                  flex items-center gap-3 flex-wrap">
+        <button id="mouse-select-all-btn" onclick="toggleSelectAllMice()"
+          class="text-xs text-indigo-600 hover:underline whitespace-nowrap">全选</button>
+        <div id="mouse-batch-bar" class="flex items-center gap-3 flex-wrap flex-1">
+          <span class="text-xs text-gray-400">请先勾选小鼠</span>
+        </div>
+      </div>` : ''}
+
+    <!-- 第一行：搜索范围 Tag -->
+    <div class="flex items-center gap-1.5 flex-wrap mb-2">
+      <span class="text-xs text-gray-400 whitespace-nowrap">搜索范围：</span>
+      ${fieldTag('all',      '全部')}
+      ${fieldTag('id',       '鼠号')}
+      ${fieldTag('name',     '姓名')}
+      ${fieldTag('genotype', '基因型')}
+      ${fieldTag('cageId',   '笼位')}
+      ${fieldTag('fatherId', '父亲')}
+      ${fieldTag('motherId', '母亲')}
+    </div>
+
+    <!-- 第二行：状态 & 性别快速筛选 Tag -->
+    <div class="flex items-center gap-3 flex-wrap mb-2">
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs text-gray-400 whitespace-nowrap">状态：</span>
+        ${statusTag('all',         '全部')}
+        ${statusTag('alive',       '✅ 存活')}
+        ${statusTag('dead',        '💀 死亡')}
+        ${statusTag('transferred', '📦 转移')}
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs text-gray-400 whitespace-nowrap">性别：</span>
+        ${sexTag('all', '全部')}
+        ${sexTag('M',   '♂ 雄')}
+        ${sexTag('F',   '♀ 雌')}
+      </div>
+    </div>
+
+    <!-- 第三行：关键词搜索框 -->
+    <input id="mouse-search" class="${IC} mb-3"
+      placeholder="${
+        mouseSearchField === 'all'      ? '🔍 搜索全部字段...'       :
+        mouseSearchField === 'id'       ? '🔍 搜索鼠号...'           :
+        mouseSearchField === 'name'     ? '🔍 搜索姓名...'           :
+        mouseSearchField === 'genotype' ? '🔍 搜索基因型...'         :
+        mouseSearchField === 'cageId'   ? '🔍 搜索笼位...'           :
+        mouseSearchField === 'fatherId' ? '🔍 搜索父亲鼠号/姓名...' :
+                                          '🔍 搜索母亲鼠号/姓名...'
+      }"
+      oninput="renderMouseList()"/>
+
+    <!-- 排序栏（保持原样） -->
+    <div class="bg-white rounded-xl border border-gray-100 shadow-sm px-3 py-2 mb-3
+                flex items-center gap-2 flex-wrap">
+      <span class="text-xs text-gray-400 font-semibold whitespace-nowrap">排序：</span>
+      <div class="flex flex-wrap gap-1 flex-1">
+        ${MOUSE_SORT_OPTIONS.map(opt => `
+          <button id="msort-btn-${opt.key}"
+            onclick="setMouseSort('${opt.key}')"
+            class="text-xs px-2.5 py-1 rounded-full border transition msort-btn">
+            ${opt.label}
+          </button>`).join('')}
+      </div>
+      <button id="msort-dir-btn" onclick="toggleMouseSortDir()"
+        class="text-xs px-2.5 py-1 rounded-full border border-gray-200
+               bg-gray-50 text-gray-600 hover:bg-gray-100 transition
+               whitespace-nowrap flex-shrink-0">
+      </button>
+    </div>
+
+    <div id="mouse-form-area"></div>
+    <div id="mouse-list"></div>`;
+
+  applyMouseViewButtons();
+  applyMouseSortButtons();
+  renderMouseList();
+}
+
+// ── 视图按钮高亮 ─────────────────────────────────────
+function applyMouseViewButtons() {
+  ['list','grid2','grid3'].forEach(m => {
+    const btn = document.getElementById('mview-' + m);
+    if (!btn) return;
+    if (m === mouseViewMode) {
+      btn.classList.add('bg-indigo-100','text-indigo-700','font-semibold');
+      btn.classList.remove('bg-white','text-gray-500');
+    } else {
+      btn.classList.remove('bg-indigo-100','text-indigo-700','font-semibold');
+      btn.classList.add('bg-white','text-gray-500');
+    }
+  });
+}
+
+// ── 排序按钮高亮 + 方向按钮文字 ─────────────────────
+function applyMouseSortButtons() {
+  MOUSE_SORT_OPTIONS.forEach(opt => {
+    const btn = document.getElementById('msort-btn-' + opt.key);
+    if (!btn) return;
+    if (opt.key === mouseSortKey) {
+      btn.className = 'text-xs px-2.5 py-1 rounded-full border transition msort-btn '
+        + 'bg-indigo-600 text-white border-indigo-600 font-semibold';
+    } else {
+      btn.className = 'text-xs px-2.5 py-1 rounded-full border transition msort-btn '
+        + 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50';
+    }
+  });
+  const dirBtn = document.getElementById('msort-dir-btn');
+  if (dirBtn) dirBtn.textContent = mouseSortDir === 'asc' ? '↑ 正序' : '↓ 倒序';
+}
+
+// ── 切换排序字段 ─────────────────────────────────────
+function setMouseSort(key) {
+  if (mouseSortKey === key) {
+    mouseSortDir = mouseSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    mouseSortKey = key;
+    mouseSortDir = 'asc';
+  }
+  applyMouseSortButtons();
+  renderMouseList();
+}
+
+// ── 切换正序/倒序 ────────────────────────────────────
+function toggleMouseSortDir() {
+  mouseSortDir = mouseSortDir === 'asc' ? 'desc' : 'asc';
+  applyMouseSortButtons();
+  renderMouseList();
+}
+
+// ── 切换视图 ─────────────────────────────────────────
+function setMouseView(mode) {
+  mouseViewMode = mode;
+  applyMouseViewButtons();
+  renderMouseList();
+}
+
+// ── 小鼠列表渲染 ─────────────────────────────────────
+function renderMouseList() {
+  const el = document.getElementById('mouse-list'); if (!el) return;
+
+  const q = (document.getElementById('mouse-search')?.value || '').toLowerCase().trim();
+
+  const matchesKeyword = m => {
+    if (!q) return true;
+    const parentMatch = (pid) => {
+      if (!pid) return false;
+      const p = state.mice.find(x => x.id === pid);
+      return pid.toLowerCase().includes(q) ||
+             (p?.name || '').toLowerCase().includes(q);
+    };
+    switch (mouseSearchField) {
+      case 'id':       return m.id.toLowerCase().includes(q);
+      case 'name':     return m.name.toLowerCase().includes(q);
+      case 'genotype': return (m.genotype || '').toLowerCase().includes(q);
+      case 'cageId':   return m.cageId.toLowerCase().includes(q);
+      case 'fatherId': return parentMatch(m.fatherId);
+      case 'motherId': return parentMatch(m.motherId);
+      default:         return (
+        m.id.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        (m.genotype || '').toLowerCase().includes(q) ||
+        m.cageId.toLowerCase().includes(q)
+      );
+    }
+  };
+
+  const matchesStatus = m =>
+    mouseFilterStatus === 'all' || m.status === mouseFilterStatus;
+
+  const matchesSex = m =>
+    mouseFilterSex === 'all' || m.sex === mouseFilterSex;
+
+  const filtered = state.mice.filter(m =>
+    matchesKeyword(m) && matchesStatus(m) && matchesSex(m)
+  );
+
+  const list = getSortedMice(filtered);
+
+  const gridClass = {
+    list:  'space-y-3',
+    grid2: 'grid grid-cols-2 gap-3',
+    grid3: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3',
+  }[mouseViewMode];
+  el.className = gridClass;
+
+  if (list.length === 0) {
+    el.innerHTML = '<p class="text-sm text-gray-400 text-center py-8 col-span-3">暂无记录</p>';
+    return;
+  }
+
+  const SC = {
+    alive:       'bg-green-100 text-green-700',
+    dead:        'bg-gray-200 text-gray-500',
+    transferred: 'bg-yellow-100 text-yellow-700'
+  };
+  const SL = { alive:'存活', dead:'死亡', transferred:'转移' };
+  const isGrid = mouseViewMode !== 'list';
+
+  // 墓地笼位显示转换
+  const cageDisplay = id =>
+    id === DECEASED_CAGE_ID ? '⚰️ 墓地' : id;
+
+  el.innerHTML = list.map(m => {
+    const editArea = `<div id="mouse-edit-${m.id}"></div>`;
+    const isDead   = m.status !== 'alive';
+    const sexColor = m.sex === 'M' ? 'bg-blue-100' : 'bg-pink-100';
+    const sexIcon  = m.sex === 'M' ? '♂' : '♀';
+
+    // 批量模式复选框
+    const checkboxHtml = mouseBatchMode ? `
+      <input type="checkbox" id="mouse-cb-${m.id}"
+        class="flex-shrink-0 accent-indigo-600 w-4 h-4 mt-1"
+        ${mouseSelected.has(m.id) ? 'checked' : ''}
+        onclick="event.stopPropagation(); toggleMouseSelect('${m.id}')"/>` : '';
+
+    // 计算年龄
+    let ageStr = '';
+    if (m.dob) {
+      const days = daysSince(m.dob);
+      if      (days < 30)  ageStr = `${days}天`;
+      else if (days < 365) ageStr = `${Math.floor(days/30)}月`;
+      else                 ageStr = `${(days/365).toFixed(1)}年`;
+    }
+
+    if (isGrid) {
+      // ── 网格卡片（紧凑版）────────────────────────
+      return `
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3
+                    flex flex-col gap-1 ${isDead ? 'opacity-50' : ''}">
+          <div class="flex justify-between items-start">
+            <div class="flex items-center gap-1.5">
+              ${checkboxHtml}
+              <span class="w-7 h-7 rounded-full flex items-center justify-center
+                           text-sm font-bold ${sexColor} flex-shrink-0">${sexIcon}</span>
+              <span class="font-bold text-gray-800 text-sm truncate">${m.name}</span>
+            </div>
+            <div class="flex gap-1 flex-shrink-0">
+              <button class="text-indigo-400 hover:text-indigo-600 text-xs px-0.5"
+                onclick="showMouseEdit('${m.id}')" title="编辑">✏️</button>
+              <button class="text-red-300 hover:text-red-500 text-xs px-0.5"
+                onclick="deleteMouse('${m.id}')" title="删除">🗑</button>
+            </div>
+          </div>
+          <span class="text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5
+                       rounded-full w-fit">${m.genotype || '—'}</span>
+          <div class="flex flex-wrap gap-1 items-center">
+            <span class="text-xs px-1.5 py-0.5 rounded-full ${SC[m.status]}">${SL[m.status]}</span>
+            <span class="text-xs text-gray-400">🏠 ${cageDisplay(m.cageId)}</span>
+          </div>
+          ${ageStr ? `<div class="text-xs text-gray-400">📅 ${ageStr}</div>` : ''}
+          ${editArea}
+        </div>`;
+    } else {
+      // ── 列表卡片（完整版）────────────────────────
+      return `
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3
+                    flex items-center gap-3 ${isDead ? 'opacity-50' : ''}">
+          ${checkboxHtml}
+          <div class="w-10 h-10 rounded-full flex items-center justify-center
+                      text-xl font-bold ${sexColor} flex-shrink-0">${sexIcon}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-gray-800">${m.name}</span>
+              <span class="text-xs bg-purple-100 text-purple-700 px-2 rounded-full">${m.genotype || '—'}</span>
+              <span class="text-xs px-2 rounded-full ${SC[m.status]}">${SL[m.status]}</span>
+            </div>
+            <div class="text-xs text-gray-500 mt-0.5 flex gap-3 flex-wrap">
+              <span>🏠 ${cageDisplay(m.cageId)}</span>
+              ${m.dob      ? `<span>📅 ${m.dob}${ageStr ? ` (${ageStr})` : ''}</span>` : ''}
+              ${m.fatherId ? `<span>👨 ${mouseName(m.fatherId)}</span>` : ''}
+              ${m.motherId ? `<span>👩 ${mouseName(m.motherId)}</span>` : ''}
+            </div>
+            ${m.notes     ? `<p class="text-xs text-gray-400 mt-0.5">${m.notes}</p>` : ''}
+            ${m.updatedAt ? `<p class="text-xs text-gray-300 mt-0.5">修改于 ${m.updatedAt}</p>` : ''}
+          </div>
+          <div class="flex flex-col gap-1 items-end flex-shrink-0">
+            <span class="text-xs text-gray-300 font-mono">${m.id}</span>
+            <button class="${BS} text-xs py-1 px-2"
+              onclick="showMouseEdit('${m.id}')">✏️</button>
+            <button class="${BD}"
+              onclick="deleteMouse('${m.id}')">🗑</button>
+          </div>
+        </div>
+        ${editArea}`;
+    }
+  }).join('');
+}
+
+// ── 展开编辑表单（内联，再次点击收起）──────────────
+function showMouseEdit(id) {
+  const el = document.getElementById(`mouse-edit-${id}`); if (!el) return;
+  if (el.innerHTML.trim() !== '') { el.innerHTML = ''; return; }
+  const m = state.mice.find(x => x.id === id); if (!m) return;
+  const genoSuggestions = getGenotypeSuggestions();
+
+  el.innerHTML = `
+    <div class="mt-3 bg-indigo-50 rounded-xl p-3 border border-indigo-100">
+      <div class="text-xs font-semibold text-indigo-700 mb-2">✏️ 编辑小鼠档案</div>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('名称 *',   `<input id="me-name-${id}" class="${IC}" value="${escHtml(m.name)}"/>`)}
+        ${fld('性别',     `
+          <select id="me-sex-${id}" class="${IC}">
+            <option value="M" ${m.sex==='M'?'selected':''}>♂ 雄</option>
+            <option value="F" ${m.sex==='F'?'selected':''}>♀ 雌</option>
+          </select>`)}
+        ${fld('出生日期', `<input id="me-dob-${id}" type="date" class="${IC}" value="${m.dob||''}"/>`)}
+        ${fld('基因型',   suggestInput(`me-geno-${id}`, genoSuggestions, '', m.genotype||''))}
+        ${fld('状态',     `
+          <select id="me-status-${id}" class="${IC}"
+            onchange="onMouseStatusChange('me-status-${id}','me-cage-${id}')">
+            <option value="alive"       ${m.status==='alive'      ?'selected':''}>存活</option>
+            <option value="transferred" ${m.status==='transferred'?'selected':''}>转移</option>
+            <option value="dead"        ${m.status==='dead'       ?'selected':''}>死亡</option>
+          </select>`)}
+        ${fld('所在笼位', `
+          <select id="me-cage-${id}" class="${IC}">
+            ${cageOptsWithDeceased(m.cageId)}
+          </select>`)}
+        ${fld('父亲',     `
+          <select id="me-father-${id}" class="${IC}">
+            <option value="">未知</option>
+            ${state.mice.filter(x=>x.sex==='M'&&x.id!==id).map(x=>
+              `<option value="${x.id}" ${m.fatherId===x.id?'selected':''}>${x.name} (${x.genotype||'?'})</option>`
+            ).join('')}
+          </select>`)}
+        ${fld('母亲',     `
+          <select id="me-mother-${id}" class="${IC}">
+            <option value="">未知</option>
+            ${state.mice.filter(x=>x.sex==='F'&&x.id!==id).map(x=>
+              `<option value="${x.id}" ${m.motherId===x.id?'selected':''}>${x.name} (${x.genotype||'?'})</option>`
+            ).join('')}
+          </select>`)}
+      </div>
+      ${fld('备注', `<input id="me-notes-${id}" class="${IC}" value="${escHtml(m.notes||'')}"/>`)}
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('mouse-edit-${id}').innerHTML=''">取消</button>
+        <button class="${BP} text-xs py-1" onclick="saveMouseEdit('${id}')">💾 保存</button>
+      </div>
+    </div>`;
+}
+
+async function saveMouseEdit(id) {
+  const name = document.getElementById(`me-name-${id}`).value.trim();
+  if (!name) { showToast('⚠️ 请填写名称'); return; }
+  const m = state.mice.find(x => x.id === id); if (!m) return;
+  m.name     = name;
+  m.sex      = document.getElementById(`me-sex-${id}`).value;
+  m.dob      = document.getElementById(`me-dob-${id}`).value;
+  m.genotype = document.getElementById(`me-geno-${id}`).value.trim();
+  m.cageId   = document.getElementById(`me-cage-${id}`).value || DECEASED_CAGE_ID;
+  m.status   = document.getElementById(`me-status-${id}`).value;
+  m.fatherId = document.getElementById(`me-father-${id}`).value;
+  m.motherId = document.getElementById(`me-mother-${id}`).value;
+  m.notes    = document.getElementById(`me-notes-${id}`).value.trim();
+  m.updatedAt = getToday();
+  await dbPut('mice', m);
+  renderMouseList();
+  showToast('✅ 小鼠档案已更新');
+}
+
+// ── 新增小鼠表单 ─────────────────────────────────────
+function showMouseForm() {
+  state.mice.forEach(m => {
+    const el = document.getElementById(`mouse-edit-${m.id}`);
+    if (el) el.innerHTML = '';
+  });
+  const genoSuggestions = getGenotypeSuggestions();
+  document.getElementById('mouse-form-area').innerHTML = `
+    <div class="bg-white rounded-2xl shadow p-4 border border-indigo-100 mb-4">
+      <h3 class="font-semibold text-indigo-700 mb-1">新增小鼠</h3>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('名称 *',   `<input id="mf-name" class="${IC}" placeholder="Mouse name"/>`)}
+        ${fld('性别',     `
+          <select id="mf-sex" class="${IC}">
+            <option value="M">♂ 雄</option>
+            <option value="F">♀ 雌</option>
+          </select>`)}
+        ${fld('出生日期', `<input id="mf-dob" type="date" class="${IC}"/>`)}
+        ${fld('基因型',   suggestInput('mf-geno', genoSuggestions, 'WT/KO'))}
+        ${fld('状态',     `
+          <select id="mf-status" class="${IC}"
+            onchange="onMouseStatusChange('mf-status','mf-cage')">
+            <option value="alive">存活</option>
+            <option value="dead">死亡</option>
+            <option value="transferred">转移</option>
+          </select>`)}
+        ${fld('所在笼位', `
+          <select id="mf-cage" class="${IC}">
+            ${cageOptsWithDeceased()}
+          </select>`)}
+        ${fld('父亲', `<select id="mf-father" class="${IC}">${maleOpts()}</select>`)}
+        ${fld('母亲', `<select id="mf-mother" class="${IC}">${femOpts()}</select>`)}
+      </div>
+      ${fld('备注', `<input id="mf-notes" class="${IC}"/>`)}
+      <div class="flex gap-2 justify-end mt-3">
+        <button class="${BS}"
+          onclick="document.getElementById('mouse-form-area').innerHTML=''">取消</button>
+        <button class="${BP}" onclick="saveMouse()">💾 保存</button>
+      </div>
+    </div>`;
+}
+
+async function saveMouse() {
+  const name   = document.getElementById('mf-name').value.trim();
+  const cageId = document.getElementById('mf-cage').value;
+  if (!name) { showToast('⚠️ 请填写名称'); return; }
+  const mouse = {
+    id:        genId('M', state.mice),
+    name,
+    sex:       document.getElementById('mf-sex').value,
+    dob:       document.getElementById('mf-dob').value,
+    genotype:  document.getElementById('mf-geno').value.trim(),
+    cageId:    cageId || DECEASED_CAGE_ID,
+    fatherId:  document.getElementById('mf-father').value,
+    motherId:  document.getElementById('mf-mother').value,
+    status:    document.getElementById('mf-status').value,
+    notes:     document.getElementById('mf-notes').value.trim(),
+    updatedAt: '',
+  };
+  await dbPut('mice', mouse);
+  state.mice.push(mouse);
+  document.getElementById('mouse-form-area').innerHTML = '';
+  renderMouseList(); updateBadges();
+  showToast('✅ 小鼠档案已保存至本地数据库');
+}
+
+async function deleteMouse(id) {
+  if (!confirm('确定删除此小鼠记录？')) return;
+  await dbDelete('mice', id);
+  state.mice = state.mice.filter(m => m.id !== id);
+  renderMouseList(); updateBadges(); showToast('🗑 已删除');
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 8 — 🧬 繁育（视图切换 + 多维排序）
+// ══════════════════════════════════════════════════════
+
+let breedViewMode = 'list';
+let breedSortKey  = 'id';
+let breedSortDir  = 'asc';
+
+const BREED_SORT_OPTIONS = [
+  { key: 'id',          label: '记录编号' },
+  { key: 'cageId',      label: '笼位'     },
+  { key: 'startDate',   label: '配对日期' },
+  { key: 'litterDate',  label: '产仔日期' },
+  { key: 'weanDate',    label: '断奶日期' },
+  { key: 'litterSize',  label: '产仔数量' },
+  { key: 'status',      label: '状态'     },
+];
+
+// ── 繁育状态计算（统一出口）─────────────────────────
+function getBreedStatus(b) {
+  if (b.weanDate)                                              return 'done';
+  if (b.litterDate)                                            return 'nursing';
+  if (b.startDate && daysSince(b.startDate) >= GESTATION_DAYS) return 'overdue';
+  if (b.startDate)                                             return 'gestating';
+  return 'unknown';
+}
+
+const BREED_STATUS_LABEL = {
+  done:      '✅ 已完成',
+  nursing:   '🍼 哺乳中',
+  overdue:   '⚠️ 超预产期',
+  gestating: '🤰 妊娠中',
+  unknown:   '— 未知',
+};
+const BREED_STATUS_STYLE = {
+  done:      'bg-green-100 text-green-700',
+  nursing:   'bg-blue-100 text-blue-700',
+  overdue:   'bg-red-100 text-red-700',
+  gestating: 'bg-yellow-100 text-yellow-700',
+  unknown:   'bg-gray-100 text-gray-500',
+};
+const BREED_STATUS_ORDER = { overdue: 0, gestating: 1, nursing: 2, done: 3, unknown: 4 };
+
+// ── 排序核心 ─────────────────────────────────────────
+function getSortedBreedings(list) {
+  const arr = [...list];
+  arr.sort((a, b) => {
+    let va, vb;
+    if (breedSortKey === 'status') {
+      va = BREED_STATUS_ORDER[getBreedStatus(a)] ?? 9;
+      vb = BREED_STATUS_ORDER[getBreedStatus(b)] ?? 9;
+      return breedSortDir === 'asc' ? va - vb : vb - va;
+    } else if (breedSortKey === 'litterSize') {
+      va = a.litterSize || 0;
+      vb = b.litterSize || 0;
+      return breedSortDir === 'asc' ? va - vb : vb - va;
+    } else {
+      va = (a[breedSortKey] || '').toString().toLowerCase();
+      vb = (b[breedSortKey] || '').toString().toLowerCase();
+      return breedSortDir === 'asc'
+        ? va.localeCompare(vb, 'zh', { numeric: true })
+        : vb.localeCompare(va, 'zh', { numeric: true });
+    }
+  });
+  return arr;
+}
+
+// ── 主渲染入口 ───────────────────────────────────────
+function renderBreeding(el) {
+  el.innerHTML = `
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="font-bold text-gray-700">繁育记录</h2>
+      <div class="flex items-center gap-2">
+        <div class="flex rounded-lg border border-gray-200 overflow-hidden text-xs">
+          <button id="bview-list"  onclick="setBreedView('list')"
+            class="px-2 py-1.5 transition hover:bg-gray-100" title="单列">☰</button>
+          <button id="bview-grid2" onclick="setBreedView('grid2')"
+            class="px-2 py-1.5 transition hover:bg-gray-100 border-l border-gray-200" title="两列">⊞</button>
+        </div>
+        <button class="${BP}" onclick="showBreedingForm()">+ 新增繁育</button>
+      </div>
+    </div>
+
+    <!-- 搜索栏 -->
+    <input id="breed-search" class="${IC} mb-3"
+      placeholder="🔍 搜索笼位 / 父亲 / 母亲 / 编号..."
+      oninput="renderBreedingList()"/>
+
+    <!-- 排序控制栏 -->
+    <div class="bg-white rounded-xl border border-gray-100 shadow-sm px-3 py-2 mb-3
+                flex items-center gap-2 flex-wrap">
+      <span class="text-xs text-gray-400 font-semibold whitespace-nowrap">排序：</span>
+      <div class="flex flex-wrap gap-1 flex-1">
+        ${BREED_SORT_OPTIONS.map(opt => `
+          <button id="bsort-btn-${opt.key}"
+            onclick="setBreedSort('${opt.key}')"
+            class="text-xs px-2.5 py-1 rounded-full border transition bsort-btn">
+            ${opt.label}
+          </button>`).join('')}
+      </div>
+      <button id="bsort-dir-btn" onclick="toggleBreedSortDir()"
+        class="text-xs px-2.5 py-1 rounded-full border border-gray-200
+               bg-gray-50 text-gray-600 hover:bg-gray-100 transition whitespace-nowrap flex-shrink-0">
+      </button>
+    </div>
+
+    <div id="breeding-form-area"></div>
+    <div id="breeding-list"></div>`;
+
+  applyBreedViewButtons();
+  applyBreedSortButtons();
+  renderBreedingList();
+}
+
+// ── 视图按钮高亮 ─────────────────────────────────────
+function applyBreedViewButtons() {
+  ['list','grid2'].forEach(m => {
+    const btn = document.getElementById('bview-' + m);
+    if (!btn) return;
+    if (m === breedViewMode) {
+      btn.classList.add('bg-indigo-100','text-indigo-700','font-semibold');
+      btn.classList.remove('bg-white','text-gray-500');
+    } else {
+      btn.classList.remove('bg-indigo-100','text-indigo-700','font-semibold');
+      btn.classList.add('bg-white','text-gray-500');
+    }
+  });
+}
+
+// ── 排序按钮高亮 ─────────────────────────────────────
+function applyBreedSortButtons() {
+  BREED_SORT_OPTIONS.forEach(opt => {
+    const btn = document.getElementById('bsort-btn-' + opt.key);
+    if (!btn) return;
+    btn.className = 'text-xs px-2.5 py-1 rounded-full border transition bsort-btn '
+      + (opt.key === breedSortKey
+        ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
+        : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50');
+  });
+  const dirBtn = document.getElementById('bsort-dir-btn');
+  if (dirBtn) dirBtn.textContent = breedSortDir === 'asc' ? '↑ 正序' : '↓ 倒序';
+}
+
+function setBreedSort(key) {
+  if (breedSortKey === key) {
+    breedSortDir = breedSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    breedSortKey = key;
+    breedSortDir = 'asc';
+  }
+  applyBreedSortButtons();
+  renderBreedingList();
+}
+
+function toggleBreedSortDir() {
+  breedSortDir = breedSortDir === 'asc' ? 'desc' : 'asc';
+  applyBreedSortButtons();
+  renderBreedingList();
+}
+
+function setBreedView(mode) {
+  breedViewMode = mode;
+  applyBreedViewButtons();
+  renderBreedingList();
+}
+
+// ── 繁育列表渲染 ─────────────────────────────────────
+function renderBreedingList() {
+  const el = document.getElementById('breeding-list'); if (!el) return;
+
+  // 搜索过滤
+  const q = (document.getElementById('breed-search')?.value || '').toLowerCase();
+  const filtered = state.breedings.filter(b =>
+    b.id.toLowerCase().includes(q)                          ||
+    b.cageId.toLowerCase().includes(q)                      ||
+    (b.fatherId ? mouseName(b.fatherId).toLowerCase() : '').includes(q) ||
+    (b.motherId ? mouseName(b.motherId).toLowerCase() : '').includes(q)
+  );
+
+  const list = getSortedBreedings(filtered);
+
+  const gridClass = {
+    list:  'space-y-3',
+    grid2: 'grid grid-cols-2 gap-3',
+  }[breedViewMode];
+  el.className = gridClass;
+
+  if (list.length === 0) {
+    el.innerHTML = '<p class="text-sm text-gray-400 text-center py-8 col-span-2">暂无繁育记录</p>';
+    return;
+  }
+
+  const isGrid = breedViewMode === 'grid2';
+
+  el.innerHTML = list.map(b => {
+    const father   = state.mice.find(m => m.id === b.fatherId);
+    const mother   = state.mice.find(m => m.id === b.motherId);
+    const cage     = state.cages.find(c => c.id === b.cageId);
+    const status   = getBreedStatus(b);
+    const elapsed  = b.startDate  ? daysSince(b.startDate)  : null;
+    const nursed   = b.litterDate ? daysSince(b.litterDate) : null;
+    const dueDate  = b.startDate  ? addDays(b.startDate,  GESTATION_DAYS) : null;
+    const weanDue  = b.litterDate ? addDays(b.litterDate, WEAN_DAYS)      : null;
+
+    const statusBadge = `<span class="text-xs px-2 py-0.5 rounded-full
+      ${BREED_STATUS_STYLE[status]}">${BREED_STATUS_LABEL[status]}</span>`;
+
+    const pairLine = `
+      <div class="flex items-center gap-1.5 flex-wrap text-xs">
+        <span class="badge-m border px-2 py-0.5 rounded-full font-semibold">
+          ♂ ${father?.name || b.fatherId || '—'}
+          <span class="opacity-60 font-normal">${father?.genotype || ''}</span>
+        </span>
+        <span class="text-gray-400 font-bold">×</span>
+        <span class="badge-f border px-2 py-0.5 rounded-full font-semibold">
+          ♀ ${mother?.name || b.motherId || '—'}
+          <span class="opacity-60 font-normal">${mother?.genotype || ''}</span>
+        </span>
+      </div>`;
+
+    const actionBtns = `
+      <div class="flex gap-2 flex-wrap">
+        ${!b.litterDate
+          ? `<button class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1 rounded-lg
+                hover:bg-indigo-100 transition" onclick="showLitterForm('${b.id}')">📝 记录产仔</button>`
+          : ''}
+        ${b.litterDate && !b.weanDate
+          ? `<button class="text-xs bg-green-50 text-green-600 px-3 py-1 rounded-lg
+                hover:bg-green-100 transition" onclick="showWeanForm('${b.id}')">✅ 记录断奶</button>`
+          : ''}
+        <button class="${BS} text-xs py-1 px-3"
+          onclick="showBreedingEdit('${b.id}')">✏️ 编辑</button>
+        <button class="${BD}" onclick="deleteBreeding('${b.id}')">🗑 删除</button>
+      </div>
+      <div id="inline-form-${b.id}"></div>
+      <div id="breeding-edit-${b.id}"></div>`;
+
+    if (isGrid) {
+      // ── 网格卡片（紧凑版）────────────────────────
+      return `
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 flex flex-col gap-2">
+          <div class="flex justify-between items-start">
+            <span class="font-bold text-indigo-700 text-sm">${b.id}</span>
+            <span class="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+              🏠 ${cage?.label || b.cageId}
+            </span>
+          </div>
+          ${statusBadge}
+          ${pairLine}
+          <div class="grid grid-cols-3 gap-1 text-xs text-center">
+            <div class="bg-gray-50 rounded-lg p-1.5">
+              <div class="text-gray-400">配对</div>
+              <div class="font-medium text-gray-700">${b.startDate || '—'}</div>
+            </div>
+            <div class="bg-gray-50 rounded-lg p-1.5">
+              <div class="text-gray-400">产仔</div>
+              <div class="font-medium text-gray-700">${b.litterDate || '—'}</div>
+              ${b.litterSize ? `<div class="text-green-600 font-semibold">${b.litterSize}只</div>` : ''}
+            </div>
+            <div class="bg-gray-50 rounded-lg p-1.5">
+              <div class="text-gray-400">断奶</div>
+              <div class="font-medium text-gray-700">${b.weanDate || '—'}</div>
+            </div>
+          </div>
+          ${b.notes ? `<p class="text-xs text-gray-400">📝 ${b.notes}</p>` : ''}
+          ${actionBtns}
+        </div>`;
+    } else {
+      // ── 列表卡片（完整版）────────────────────────
+      return `
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+          <div class="flex justify-between items-start mb-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-indigo-700">${b.id}</span>
+              <span class="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                🏠 ${cage?.label || b.cageId}
+              </span>
+              ${statusBadge}
+            </div>
+          </div>
+          ${pairLine}
+          <div class="grid grid-cols-3 gap-2 text-xs mt-3">
+            <div class="${!b.litterDate && elapsed !== null && elapsed >= GESTATION_DAYS - 3
+              ? 'bg-yellow-50' : 'bg-gray-50'} rounded-lg p-2 text-center">
+              <div class="font-semibold text-gray-400 mb-0.5">配对日期</div>
+              <div class="text-gray-700">${b.startDate || '—'}</div>
+              ${dueDate && !b.litterDate
+                ? `<div class="text-indigo-500 mt-0.5">预产 ${dueDate}</div>
+                   <div class="text-gray-400">第 ${elapsed} 天</div>`
+                : ''}
+            </div>
+            <div class="${b.litterDate ? 'bg-green-50' : 'bg-gray-50'} rounded-lg p-2 text-center">
+              <div class="font-semibold text-gray-400 mb-0.5">产仔</div>
+              <div class="text-gray-700">${b.litterDate || '—'}</div>
+              ${b.litterSize
+                ? `<div class="text-green-600 font-semibold">${b.litterSize} 只</div>`
+                : ''}
+            </div>
+            <div class="${b.weanDate ? 'bg-green-50' : weanDue ? 'bg-blue-50' : 'bg-gray-50'}
+              rounded-lg p-2 text-center">
+              <div class="font-semibold text-gray-400 mb-0.5">断奶</div>
+              <div class="text-gray-700">${b.weanDate || '—'}</div>
+              ${weanDue && !b.weanDate
+                ? `<div class="text-blue-500 mt-0.5">建议 ${weanDue}</div>
+                   <div class="text-gray-400">哺乳第 ${nursed} 天</div>`
+                : ''}
+            </div>
+          </div>
+          ${b.notes ? `<p class="text-xs text-gray-400 mt-2">📝 ${b.notes}</p>` : ''}
+          <div class="mt-2">${actionBtns}</div>
+        </div>`;
+    }
+  }).join('');
+}
+
+// ── 产仔 / 断奶内联表单（保持原有逻辑）────────────
+function showLitterForm(id) {
+  const el = document.getElementById(`inline-form-${id}`); if (!el) return;
+  el.innerHTML = `
+    <div class="mt-3 bg-indigo-50 rounded-xl p-3 border border-indigo-100">
+      <div class="text-xs font-semibold text-indigo-700 mb-2">📝 记录产仔</div>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('产仔日期', `<input id="lf-date-${id}" type="date" class="${IC}" value="${getToday()}"/>`)}
+        ${fld('产仔数量', `<input id="lf-size-${id}" type="number" class="${IC}" min="0" placeholder="6"/>`)}
+      </div>
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('inline-form-${id}').innerHTML=''">取消</button>
+        <button class="${BP} text-xs py-1" onclick="saveLitter('${id}')">✅ 确认</button>
+      </div>
+    </div>`;
+}
+
+async function saveLitter(id) {
+  const dateStr = document.getElementById(`lf-date-${id}`).value;
+  const sizeStr = document.getElementById(`lf-size-${id}`).value;
+  if (!dateStr) { showToast('⚠️ 请填写产仔日期'); return; }
+  const b = state.breedings.find(x => x.id === id); if (!b) return;
+  b.litterDate = dateStr;
+  b.litterSize = parseInt(sizeStr) || 0;
+  await dbPut('breedings', b);
+  renderBreedingList(); updateBadges();
+  showToast(`✅ 已记录产仔：${dateStr}，${b.litterSize} 只`);
+}
+
+function showWeanForm(id) {
+  const el = document.getElementById(`inline-form-${id}`); if (!el) return;
+  el.innerHTML = `
+    <div class="mt-3 bg-green-50 rounded-xl p-3 border border-green-100">
+      <div class="text-xs font-semibold text-green-700 mb-2">✅ 记录断奶</div>
+      ${fld('断奶日期', `<input id="wf-date-${id}" type="date" class="${IC}" value="${getToday()}"/>`)}
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('inline-form-${id}').innerHTML=''">取消</button>
+        <button class="${BP} text-xs py-1" onclick="saveWean('${id}')">✅ 确认</button>
+      </div>
+    </div>`;
+}
+
+async function saveWean(id) {
+  const dateStr = document.getElementById(`wf-date-${id}`).value;
+  if (!dateStr) { showToast('⚠️ 请填写断奶日期'); return; }
+  const b = state.breedings.find(x => x.id === id); if (!b) return;
+  b.weanDate = dateStr;
+  await dbPut('breedings', b);
+  renderBreedingList(); updateBadges();
+  showToast(`✅ 已记录断奶：${dateStr}`);
+}
+
+async function deleteBreeding(id) {
+  if (!confirm('确定删除此繁育记录？')) return;
+  await dbDelete('breedings', id);
+  state.breedings = state.breedings.filter(b => b.id !== id);
+  renderBreedingList(); updateBadges(); showToast('🗑 已删除');
+}
+
+function showBreedingEdit(id) {
+  const el = document.getElementById(`breeding-edit-${id}`); if (!el) return;
+  if (el.innerHTML.trim() !== '') { el.innerHTML = ''; return; }
+  const b = state.breedings.find(x => x.id === id); if (!b) return;
+
+  el.innerHTML = `
+    <div class="mt-3 bg-indigo-50 rounded-xl p-3 border border-indigo-100">
+      <div class="text-xs font-semibold text-indigo-700 mb-2">✏️ 编辑繁育记录</div>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('笼位 *', `
+          <select id="be-cage-${id}" class="${IC}">
+            <option value="">选择笼位</option>
+            ${state.cages.map(c =>
+              `<option value="${c.id}" ${b.cageId === c.id ? 'selected' : ''}>
+                ${escHtml(c.label)} — ${escHtml(c.location || '')}
+               </option>`
+            ).join('')}
+          </select>`)}
+        ${fld('配对日期', `
+          <input id="be-start-${id}" type="date" class="${IC}"
+            value="${b.startDate || ''}"/>`)}
+        ${fld('父亲 *', `
+          <select id="be-father-${id}" class="${IC}">
+            <option value="">选择雄鼠</option>
+            ${state.mice.filter(m => m.sex === 'M').map(m =>
+              `<option value="${m.id}" ${b.fatherId === m.id ? 'selected' : ''}>
+                ${escHtml(m.name)} (${escHtml(m.genotype || '?')})
+               </option>`
+            ).join('')}
+          </select>`)}
+        ${fld('母亲 *', `
+          <select id="be-mother-${id}" class="${IC}">
+            <option value="">选择雌鼠</option>
+            ${state.mice.filter(m => m.sex === 'F').map(m =>
+              `<option value="${m.id}" ${b.motherId === m.id ? 'selected' : ''}>
+                ${escHtml(m.name)} (${escHtml(m.genotype || '?')})
+               </option>`
+            ).join('')}
+          </select>`)}
+        ${fld('产仔日期', `
+          <input id="be-litter-${id}" type="date" class="${IC}"
+            value="${b.litterDate || ''}"/>`)}
+        ${fld('产仔数量', `
+          <input id="be-size-${id}" type="number" class="${IC}"
+            min="0" value="${b.litterSize || 0}"/>`)}
+        ${fld('断奶日期', `
+          <input id="be-wean-${id}" type="date" class="${IC}"
+            value="${b.weanDate || ''}"/>`)}
+      </div>
+      ${fld('备注', `
+        <input id="be-notes-${id}" class="${IC}"
+          value="${escHtml(b.notes || '')}"/>`)}
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('breeding-edit-${id}').innerHTML=''">
+          取消
+        </button>
+        <button class="${BP} text-xs py-1"
+          onclick="saveBreedingEdit('${id}')">
+          💾 保存
+        </button>
+      </div>
+    </div>`;
+}
+
+async function saveBreedingEdit(id) {
+  const cageId   = document.getElementById(`be-cage-${id}`).value;
+  const fatherId = document.getElementById(`be-father-${id}`).value;
+  const motherId = document.getElementById(`be-mother-${id}`).value;
+  if (!cageId || !fatherId || !motherId) {
+    showToast('⚠️ 请填写笼位、父亲、母亲'); return;
+  }
+  const b = state.breedings.find(x => x.id === id); if (!b) return;
+  b.cageId     = cageId;
+  b.fatherId   = fatherId;
+  b.motherId   = motherId;
+  b.startDate  = document.getElementById(`be-start-${id}`).value;
+  b.litterDate = document.getElementById(`be-litter-${id}`).value;
+  b.litterSize = parseInt(document.getElementById(`be-size-${id}`).value) || 0;
+  b.weanDate   = document.getElementById(`be-wean-${id}`).value;
+  b.notes      = document.getElementById(`be-notes-${id}`).value.trim();
+  await dbPut('breedings', b);
+  renderBreedingList();
+  showToast('✅ 繁育记录已更新');
+}
+
+// ── 新增繁育表单 ─────────────────────────────────────
+function showBreedingForm() {
+  document.getElementById('breeding-form-area').innerHTML = `
+    <div class="bg-white rounded-2xl shadow p-4 border border-indigo-100 mb-4">
+      <h3 class="font-semibold text-indigo-700 mb-1">新增繁育记录</h3>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('笼位 *',   `
+          <select id="bf-cage" class="${IC}">
+            <option value="">选择笼位</option>${cageOpts()}
+          </select>`)}
+        ${fld('配对日期', `<input id="bf-start" type="date" class="${IC}" value="${getToday()}"/>`)}
+        ${fld('父亲 *',   `
+          <select id="bf-father" class="${IC}">
+            <option value="">选择雄鼠</option>
+            ${state.mice.filter(m => m.sex==='M' && m.status==='alive').map(m =>
+              `<option value="${m.id}">${m.name} (${m.genotype || '?'})</option>`
+            ).join('')}
+          </select>`)}
+        ${fld('母亲 *',   `
+          <select id="bf-mother" class="${IC}">
+            <option value="">选择雌鼠</option>
+            ${state.mice.filter(m => m.sex==='F' && m.status==='alive').map(m =>
+              `<option value="${m.id}">${m.name} (${m.genotype || '?'})</option>`
+            ).join('')}
+          </select>`)}
+        ${fld('产仔日期', `<input id="bf-litter" type="date" class="${IC}"/>`)}
+        ${fld('产仔数量', `<input id="bf-size"   type="number" class="${IC}" min="0" placeholder="0"/>`)}
+        ${fld('断奶日期', `<input id="bf-wean"   type="date" class="${IC}"/>`)}
+      </div>
+      ${fld('备注', `<input id="bf-notes" class="${IC}"/>`)}
+      <div class="flex gap-2 justify-end mt-3">
+        <button class="${BS}"
+          onclick="document.getElementById('breeding-form-area').innerHTML=''">取消</button>
+        <button class="${BP}" onclick="saveBreeding()">💾 保存</button>
+      </div>
+    </div>`;
+}
+
+async function saveBreeding() {
+  const cageId   = document.getElementById('bf-cage').value;
+  const fatherId = document.getElementById('bf-father').value;
+  const motherId = document.getElementById('bf-mother').value;
+  if (!cageId || !fatherId || !motherId) {
+    showToast('⚠️ 请填写笼位、父亲、母亲'); return;
+  }
+  const b = {
+    id:         genId('B', state.breedings),
+    cageId, fatherId, motherId,
+    startDate:  document.getElementById('bf-start').value,
+    litterDate: document.getElementById('bf-litter').value,
+    litterSize: parseInt(document.getElementById('bf-size').value) || 0,
+    weanDate:   document.getElementById('bf-wean').value,
+    notes:      document.getElementById('bf-notes').value.trim(),
+  };
+  await dbPut('breedings', b);
+  state.breedings.push(b);
+  document.getElementById('breeding-form-area').innerHTML = '';
+  renderBreedingList(); updateBadges();
+  showToast('✅ 繁育记录已保存至本地数据库');
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 9 — 🌳 家族树（自适应节点 + 缩放平移）
+// ══════════════════════════════════════════════════════
+
+let pedigreeSelectedId = null;
+
+// 缩放平移状态
+let pedigreeScale     = 1;
+let pedigreeOffsetX   = 0;
+let pedigreeOffsetY   = 0;
+let pedigreeIsDragging = false;
+let pedigreeDragStartX = 0;
+let pedigreeDragStartY = 0;
+let pedigreeDragOriginX = 0;
+let pedigreeDragOriginY = 0;
+
+// 布局常量（节点尺寸改为动态，这里是最小值）
+const NODE_MIN_W = 88;
+const NODE_H     = 80;
+const H_GAP      = 40;
+const V_GAP      = 64;
+
+// ── 计算节点实际宽度（根据文字长度自适应）────────────
+function calcNodeWidth(m) {
+  const nameLen     = (m.name     || '').length;
+  const genoLen     = (m.genotype || '—').length;
+  const maxLen      = Math.max(nameLen, genoLen);
+  // 每个字符约 8px，加左右 padding 24px，最小 NODE_MIN_W
+  return Math.max(NODE_MIN_W, maxLen * 8 + 24);
+}
+
+// ── 计算子树宽度（考虑自适应节点宽）─────────────────
+function calcSubtreeWidth(id, mm, visited = new Set()) {
+  if (!id || visited.has(id)) return calcNodeWidth(mm[id] || {});
+  visited.add(id);
+  const m = mm[id]; if (!m) return NODE_MIN_W;
+  const nw = calcNodeWidth(m);
+  const children = Object.values(mm).filter(
+    c => c.fatherId === id || c.motherId === id
+  );
+  if (children.length === 0) return nw;
+  const childWidths = children.map(c =>
+    calcSubtreeWidth(c.id, mm, new Set(visited))
+  );
+  const total = childWidths.reduce((s, w) => s + w, 0)
+              + H_GAP * (children.length - 1);
+  return Math.max(nw, total);
+}
+
+// ── 递归计算绝对坐标 ──────────────────────────────────
+function calcPositions(id, mm, visited, x, y, positions) {
+  if (!id || visited.has(id)) return;
+  visited.add(id);
+  positions[id] = { x, y, w: calcNodeWidth(mm[id] || {}) };
+
+  const children = Object.values(mm).filter(
+    c => (c.fatherId === id || c.motherId === id) && !visited.has(c.id)
+  );
+  if (children.length === 0) return;
+
+  const widths = children.map(c =>
+    calcSubtreeWidth(c.id, mm, new Set(visited))
+  );
+  const total  = widths.reduce((s, w) => s + w, 0)
+               + H_GAP * (children.length - 1);
+  let curX     = x - total / 2 + widths[0] / 2;
+
+  children.forEach((c, i) => {
+    calcPositions(c.id, mm, new Set(visited), curX, y + NODE_H + V_GAP, positions);
+    if (i < children.length - 1)
+      curX += widths[i] / 2 + H_GAP + widths[i + 1] / 2;
+  });
+}
+
+// ── 主渲染入口 ────────────────────────────────────────
+function renderPedigree(el) {
+  const mouseSuggestions = state.mice.map(m =>
+    `${m.sex === 'M' ? '♂' : '♀'} ${m.name} (${m.id})`
+  );
+
+  el.innerHTML = `
+    <h2 class="font-bold text-gray-700 mb-3">🌳 家族谱系树</h2>
+
+    <!-- 根节点搜索 -->
+    <div class="mb-3">
+      <label class="${LC}">搜索小鼠（姓名 / 鼠号 / 基因型）</label>
+      <div class="relative suggest-wrap">
+        <input id="pedigree-search" class="${IC}"
+          placeholder="输入姓名或鼠号..."
+          autocomplete="off"
+          oninput="onPedigreeSearch()"
+          onfocus="onPedigreeSearch()"/>
+        <div id="pedigree-search-list"
+          class="suggest-list absolute z-30 left-0 right-0 bg-white border
+                border-gray-200 rounded-xl shadow-lg mt-1 max-h-52
+                overflow-y-auto hidden"
+          style="top:100%"></div>
+      </div>
+      <div id="pedigree-selected-badge" class="mt-2 hidden">
+        <span class="text-xs bg-indigo-100 text-indigo-700 px-3 py-1
+                    rounded-full font-semibold" id="pedigree-selected-label"></span>
+      </div>
+    </div>
+    <!-- 隐藏的根节点 id 存储 -->
+    <input type="hidden" id="pedigree-root" value=""/>
+
+
+    <!-- 节点详情面板 -->
+    <div id="pedigree-info"
+         class="hidden mb-3 bg-white rounded-2xl border border-indigo-100 shadow-sm p-4">
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="flex items-center gap-2 mb-2 flex-wrap">
+      <div class="flex rounded-lg border border-gray-200 overflow-hidden text-xs">
+        <button onclick="pedigreeZoom(0.2)"
+          class="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-600 transition font-bold text-base">＋</button>
+        <button onclick="pedigreeZoom(-0.2)"
+          class="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-600 transition border-l border-gray-200 font-bold text-base">－</button>
+        <button onclick="pedigreeResetView()"
+          class="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-500 transition border-l border-gray-200">
+          重置视图
+        </button>
+      </div>
+      <span id="pedigree-scale-label"
+        class="text-xs text-gray-400 bg-gray-50 px-2 py-1 rounded-lg border border-gray-200">
+        100%
+      </span>
+      <span class="text-xs text-gray-400 ml-1">🖱 拖拽移动 · 滚轮缩放</span>
+    </div>
+
+    <!-- 画布容器（overflow hidden，拖拽区域）-->
+    <div id="pedigree-viewport"
+         class="bg-gray-50 rounded-2xl border border-gray-200 overflow-hidden
+                relative select-none mb-3"
+         style="height:480px; cursor:grab;"
+         onmousedown="pedigreeDragStart(event)"
+         onmousemove="pedigreeDragMove(event)"
+         onmouseup="pedigreeDragEnd(event)"
+         onmouseleave="pedigreeDragEnd(event)"
+         onwheel="pedigreeWheel(event)">
+      <!-- 可变换层 -->
+      <div id="pedigree-canvas"
+           class="absolute origin-top-left"
+           style="transform-origin: 0 0;">
+        <div id="pedigree-tree" class="relative"></div>
+      </div>
+    </div>
+
+    <!-- 亲子关系总览 -->
+    <div class="bg-white rounded-2xl p-4 border border-gray-100">
+      <h3 class="font-semibold text-gray-700 mb-2 text-sm">📊 亲子关系总览</h3>
+      <div class="space-y-1.5">
+        ${state.mice.filter(m => m.fatherId || m.motherId).map(m => {
+          const f  = state.mice.find(x => x.id === m.fatherId);
+          const mo = state.mice.find(x => x.id === m.motherId);
+          return `
+            <div class="text-xs flex items-center gap-1 flex-wrap">
+              <span class="px-2 py-0.5 rounded-full font-semibold border
+                ${m.sex === 'M' ? 'badge-m' : 'badge-f'}">
+                ${m.sex === 'M' ? '♂' : '♀'} ${m.name}
+              </span>
+              <span class="text-gray-400">←</span>
+              ${f  ? `<span class="badge-m border px-2 py-0.5 rounded-full">♂ ${f.name}</span>`  : ''}
+              ${mo ? `<span class="badge-f border px-2 py-0.5 rounded-full">♀ ${mo.name}</span>` : ''}
+            </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+
+  drawPedigree();
+}
+
+// ── 家族树搜索 ────────────────────────────────────────
+function onPedigreeSearch() {
+  const input  = document.getElementById('pedigree-search');
+  const list   = document.getElementById('pedigree-search-list');
+  if (!input || !list) return;
+
+  const q = input.value.toLowerCase().trim();
+
+  const matched = state.mice.filter(m =>
+    !q ||
+    m.name.toLowerCase().includes(q)     ||
+    m.id.toLowerCase().includes(q)       ||
+    (m.genotype || '').toLowerCase().includes(q)
+  );
+
+  if (matched.length === 0) {
+    list.classList.add('hidden');
+    return;
+  }
+
+  list.innerHTML = matched.map(m => {
+    const sexIcon  = m.sex === 'M' ? '♂' : '♀';
+    const sexColor = m.sex === 'M' ? 'text-blue-500' : 'text-pink-500';
+    const statusDot = m.status === 'dead'
+      ? '<span class="text-gray-300 text-xs ml-1">💀</span>' : '';
+    return `
+      <div class="px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50
+                  cursor-pointer flex items-center gap-2"
+           onmousedown="pickPedigreeRoot('${m.id}')">
+        <span class="font-bold ${sexColor}">${sexIcon}</span>
+        <span class="font-semibold">${m.name}</span>
+        <span class="text-gray-400 text-xs">${m.id}</span>
+        ${m.genotype
+          ? `<span class="text-purple-500 text-xs">${m.genotype}</span>`
+          : ''}
+        ${statusDot}
+      </div>`;
+  }).join('');
+
+  list.classList.remove('hidden');
+}
+
+function pickPedigreeRoot(id) {
+  const m = state.mice.find(x => x.id === id); if (!m) return;
+
+  // 更新隐藏 input
+  const root = document.getElementById('pedigree-root');
+  if (root) root.value = id;
+
+  // 更新搜索框文字
+  const input = document.getElementById('pedigree-search');
+  if (input) input.value = `${m.sex === 'M' ? '♂' : '♀'} ${m.name} (${m.id})`;
+
+  // 关闭下拉
+  const list = document.getElementById('pedigree-search-list');
+  if (list) list.classList.add('hidden');
+
+  // 显示已选徽章
+  const badge = document.getElementById('pedigree-selected-badge');
+  const label = document.getElementById('pedigree-selected-label');
+  if (badge && label) {
+    label.textContent =
+      `${m.sex === 'M' ? '♂' : '♀'} ${m.name} · ${m.genotype || '—'} · ${m.status === 'alive' ? '存活' : m.status === 'dead' ? '已故' : '转移'}`;
+    badge.classList.remove('hidden');
+  }
+
+  onPedigreeRootChange();
+}
+
+// ── 根节点切换时重置视图 ──────────────────────────────
+function onPedigreeRootChange() {
+  pedigreeScale   = 1;
+  pedigreeOffsetX = 0;
+  pedigreeOffsetY = 0;
+  pedigreeSelectedId = null;
+  const info = document.getElementById('pedigree-info');
+  if (info) { info.classList.add('hidden'); info.innerHTML = ''; }
+  drawPedigree();
+}
+
+// ── 缩放 ──────────────────────────────────────────────
+function pedigreeZoom(delta) {
+  pedigreeScale = Math.min(3, Math.max(0.2, pedigreeScale + delta));
+  applyPedigreeTransform();
+}
+
+// ── 滚轮缩放 ──────────────────────────────────────────
+function pedigreeWheel(e) {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? -0.1 : 0.1;
+  pedigreeScale = Math.min(3, Math.max(0.2, pedigreeScale + delta));
+  applyPedigreeTransform();
+}
+
+// ── 重置视图 ──────────────────────────────────────────
+function pedigreeResetView() {
+  pedigreeScale   = 1;
+  pedigreeOffsetX = 0;
+  pedigreeOffsetY = 0;
+  applyPedigreeTransform();
+}
+
+// ── 拖拽 ──────────────────────────────────────────────
+function pedigreeDragStart(e) {
+  if (e.button !== 0) return;
+  pedigreeIsDragging  = true;
+  pedigreeDragStartX  = e.clientX;
+  pedigreeDragStartY  = e.clientY;
+  pedigreeDragOriginX = pedigreeOffsetX;
+  pedigreeDragOriginY = pedigreeOffsetY;
+  const vp = document.getElementById('pedigree-viewport');
+  if (vp) vp.style.cursor = 'grabbing';
+}
+
+function pedigreeDragMove(e) {
+  if (!pedigreeIsDragging) return;
+  pedigreeOffsetX = pedigreeDragOriginX + (e.clientX - pedigreeDragStartX);
+  pedigreeOffsetY = pedigreeDragOriginY + (e.clientY - pedigreeDragStartY);
+  applyPedigreeTransform();
+}
+
+function pedigreeDragEnd(e) {
+  pedigreeIsDragging = false;
+  const vp = document.getElementById('pedigree-viewport');
+  if (vp) vp.style.cursor = 'grab';
+}
+
+// ── 应用 transform ────────────────────────────────────
+function applyPedigreeTransform() {
+  const canvas = document.getElementById('pedigree-canvas');
+  if (!canvas) return;
+  canvas.style.transform =
+    `translate(${pedigreeOffsetX}px, ${pedigreeOffsetY}px) scale(${pedigreeScale})`;
+  const label = document.getElementById('pedigree-scale-label');
+  if (label) label.textContent = Math.round(pedigreeScale * 100) + '%';
+}
+
+// ── 绘制家族树 ────────────────────────────────────────
+function drawPedigree() {
+  const rootId = document.getElementById('pedigree-root')?.value;
+  if (!rootId) return;
+
+  const treeEl = document.getElementById('pedigree-tree');
+  if (!treeEl) return;
+
+  // ── 读取代数参数 ──────────────────────────────────
+  const genUp   = parseInt(document.getElementById('pedigree-gen-up')?.value   || '3');
+  const genDown = parseInt(document.getElementById('pedigree-gen-down')?.value || '3');
+
+  const mm = Object.fromEntries(state.mice.map(m => [m.id, m]));
+
+  // ── Step 1：收集所有要展示的节点 id ──────────────
+  const nodeSet = new Set();
+
+  // 向上收集祖先（含祖先的所有后代，即旁系）
+  function collectUp(id, depth) {
+    if (!id || !mm[id] || depth < 0 || nodeSet.has(id)) return;
+    nodeSet.add(id);
+    const m = mm[id];
+    if (m.fatherId) collectUp(m.fatherId, depth - 1);
+    if (m.motherId) collectUp(m.motherId, depth - 1);
+  }
+
+  // 向下收集后代
+  function collectDown(id, depth) {
+    if (!id || !mm[id] || depth < 0) return;
+    nodeSet.add(id);
+    Object.values(mm).forEach(c => {
+      if ((c.fatherId === id || c.motherId === id) && !nodeSet.has(c.id)) {
+        collectDown(c.id, depth - 1);
+      }
+    });
+  }
+
+  // 先收集祖先（含祖先本身）
+  collectUp(rootId, genUp);
+  // 再从每个已收集的祖先向下展开，确保旁系也被纳入
+  [...nodeSet].forEach(id => collectDown(id, genDown));
+  // 确保根节点自身的后代也完整展开
+  collectDown(rootId, genDown);
+
+  if (nodeSet.size === 0) {
+    treeEl.innerHTML = '<p class="text-sm text-gray-400 p-8">未找到相关节点</p>';
+    return;
+  }
+
+  // ── Step 2：按层级分组（BFS，以真正的族谱根为起点）──
+  // 找到 nodeSet 中没有父母也在 nodeSet 里的节点作为顶层根
+  const topRoots = [...nodeSet].filter(id => {
+    const m = mm[id]; if (!m) return false;
+    return (!m.fatherId || !nodeSet.has(m.fatherId))
+        && (!m.motherId || !nodeSet.has(m.motherId));
+  });
+
+  // BFS 分配层级
+  const levelMap = {};   // id -> level
+  const queue    = topRoots.map(id => ({ id, level: 0 }));
+  const visited  = new Set();
+
+  while (queue.length > 0) {
+    const { id, level } = queue.shift();
+    if (visited.has(id)) continue;
+    visited.add(id);
+    levelMap[id] = level;
+    Object.values(mm).forEach(c => {
+      if ((c.fatherId === id || c.motherId === id)
+          && nodeSet.has(c.id) && !visited.has(c.id)) {
+        queue.push({ id: c.id, level: level + 1 });
+      }
+    });
+  }
+
+  // 按层级分组
+  const levels = {};
+  Object.entries(levelMap).forEach(([id, lv]) => {
+    if (!levels[lv]) levels[lv] = [];
+    levels[lv].push(id);
+  });
+
+  // ── Step 3：计算坐标（两轮对齐 + 防重叠）────────
+  const positions = {};
+  const sortedLevels = Object.keys(levels).map(Number).sort((a, b) => a - b);
+
+  // 第一轮：自顶向下，子节点对齐父母中心
+  sortedLevels.forEach(lv => {
+    const ids = levels[lv];
+    let cursorX = 0;
+
+    ids.forEach((id, i) => {
+      const nw = calcNodeWidth(mm[id] || {});
+      const m  = mm[id];
+      let idealX = cursorX;
+
+      const fp = m?.fatherId && positions[m.fatherId];
+      const mp = m?.motherId && positions[m.motherId];
+      if (fp && mp) {
+        idealX = (positions[m.fatherId].x + positions[m.motherId].x) / 2;
+      } else if (fp) {
+        idealX = positions[m.fatherId].x;
+      } else if (mp) {
+        idealX = positions[m.motherId].x;
+      }
+
+      positions[id] = { x: idealX, y: lv * (NODE_H + V_GAP), w: nw };
+      cursorX = idealX + nw / 2 + H_GAP + calcNodeWidth(mm[ids[i + 1]] || {}) / 2;
+    });
+
+    // 防重叠：从左到右推开
+    for (let i = 1; i < ids.length; i++) {
+      const prev = positions[ids[i - 1]];
+      const cur  = positions[ids[i]];
+      const minX = prev.x + prev.w / 2 + H_GAP + cur.w / 2;
+      if (cur.x < minX) cur.x = minX;
+    }
+
+    // 居中：整层相对于父节点期望位置居中
+    const layerMinX = Math.min(...ids.map(id => positions[id].x - positions[id].w / 2));
+    const layerMaxX = Math.max(...ids.map(id => positions[id].x + positions[id].w / 2));
+    const layerCenterX = (layerMinX + layerMaxX) / 2;
+
+    // 计算这一层所有节点的"期望中心"
+    let expectedCenterX = 0;
+    let hasParent = false;
+    ids.forEach(id => {
+      const m = mm[id];
+      const fp = m?.fatherId && positions[m.fatherId];
+      const mp = m?.motherId && positions[m.motherId];
+      if (fp || mp) {
+        const px = fp && mp
+          ? (positions[m.fatherId].x + positions[m.motherId].x) / 2
+          : fp ? positions[m.fatherId].x : positions[m.motherId].x;
+        expectedCenterX += px;
+        hasParent = true;
+      }
+    });
+
+    if (hasParent) {
+      expectedCenterX /= ids.filter(id => {
+        const m = mm[id];
+        return (m?.fatherId && positions[m.fatherId]) ||
+               (m?.motherId && positions[m.motherId]);
+      }).length;
+      const shift = expectedCenterX - layerCenterX;
+      ids.forEach(id => { positions[id].x += shift; });
+    }
+  });
+
+  // 第二轮：自底向上，父节点对齐其所有子节点的中心
+  [...sortedLevels].reverse().forEach(lv => {
+    levels[lv].forEach(id => {
+      const children = Object.values(mm).filter(
+        c => (c.fatherId === id || c.motherId === id) && positions[c.id]
+      );
+      if (children.length === 0) return;
+      const childXs  = children.map(c => positions[c.id].x);
+      const centerX  = (Math.min(...childXs) + Math.max(...childXs)) / 2;
+      positions[id].x = centerX;
+    });
+
+    // 再做一次同层防重叠（自底向上调整后可能产生新的重叠）
+    const ids = levels[lv];
+    for (let i = 1; i < ids.length; i++) {
+      const prev = positions[ids[i - 1]];
+      const cur  = positions[ids[i]];
+      const minX = prev.x + prev.w / 2 + H_GAP + cur.w / 2;
+      if (cur.x < minX) cur.x = minX;
+    }
+  });
+
+  // ── Step 4：坐标归一化 ───────────────────────────
+  const allPos = Object.values(positions);
+  const minX   = Math.min(...allPos.map(p => p.x - p.w / 2)) - 16;
+  const minY   = Math.min(...allPos.map(p => p.y)) - 16;
+  const maxX   = Math.max(...allPos.map(p => p.x + p.w / 2)) + 16;
+  const maxY   = Math.max(...allPos.map(p => p.y)) + NODE_H + 24;
+  const svgW   = maxX - minX;
+  const svgH   = maxY - minY;
+
+  // ── Step 5：SVG 连线 ─────────────────────────────
+  let lines = '';
+  Object.values(mm).forEach(c => {
+    if (!positions[c.id]) return;
+    const cp  = positions[c.id];
+    const x2  = cp.x - minX;
+    const y2  = cp.y - minY;
+
+    [c.fatherId, c.motherId].forEach(pid => {
+      if (!pid || !positions[pid]) return;
+      const pp  = positions[pid];
+      const x1  = pp.x - minX;
+      const y1  = pp.y - minY + NODE_H;
+      const mid = (y1 + y2) / 2;
+      lines += `
+        <path d="M ${x1} ${y1} L ${x1} ${mid} L ${x2} ${mid} L ${x2} ${y2}"
+          fill="none" stroke="#cbd5e1" stroke-width="1.5"
+          stroke-linecap="round" stroke-linejoin="round"/>`;
+    });
+  });
+
+  // ── Step 6：HTML 节点 ────────────────────────────
+  let nodes = '';
+  Object.entries(positions).forEach(([id, pos]) => {
+    const m = mm[id]; if (!m) return;
+    const isMale     = m.sex === 'M';
+    const isTarget   = id === rootId;
+    const isDead     = m.status === 'dead';
+    const isSelected = id === pedigreeSelectedId;
+    const nw         = pos.w;
+
+    const border = isTarget ? 'border-yellow-400'
+                 : isMale   ? 'border-blue-400' : 'border-pink-400';
+    const bg     = isTarget ? 'bg-yellow-50'
+                 : isMale   ? 'bg-blue-50'      : 'bg-pink-50';
+    const text   = isTarget ? 'text-yellow-800'
+                 : isMale   ? 'text-blue-800'   : 'text-pink-800';
+
+    const targetRing = isTarget   ? 'ring-2 ring-offset-1 ring-yellow-400' : '';
+    const selRing    = isSelected ? 'ring-2 ring-offset-2 ring-indigo-500' : '';
+    const dead       = isDead     ? 'opacity-40' : '';
+
+    const left = pos.x - minX - nw / 2;
+    const top  = pos.y - minY;
+
+    nodes += `
+      <div id="pnode-${id}"
+        class="pedigree-node absolute cursor-pointer border-2 rounded-xl
+               shadow-sm text-center transition-all duration-150
+               hover:shadow-md hover:-translate-y-0.5
+               ${border} ${bg} ${text} ${targetRing} ${selRing} ${dead}"
+        style="left:${left}px; top:${top}px;
+               width:${nw}px; height:${NODE_H}px;
+               padding:6px 8px; box-sizing:border-box;"
+        onclick="selectPedigreeNode('${id}')">
+        <div class="text-lg leading-none">${isMale ? '♂' : '♀'}</div>
+        <div class="text-xs font-bold leading-tight mt-0.5 break-words"
+             style="word-break:break-word; white-space:normal;">${m.name}</div>
+        <div class="text-xs opacity-60 leading-tight break-words"
+             style="word-break:break-word; white-space:normal;">${m.genotype || '—'}</div>
+        ${isTarget ? '<div class="text-xs leading-none mt-0.5">⭐</div>' : ''}
+      </div>`;
+  });
+
+  // ── Step 7：拼装 ─────────────────────────────────
+  treeEl.innerHTML = `
+    <div style="width:${svgW}px; height:${svgH}px; position:relative;">
+      <svg class="absolute inset-0 pointer-events-none overflow-visible"
+           width="${svgW}" height="${svgH}">
+        ${lines}
+      </svg>
+      ${nodes}
+    </div>`;
+
+  applyPedigreeTransform();
+}
+
+// ── 节点详情面板 ──────────────────────────────────────
+function selectPedigreeNode(id) {
+  const panel = document.getElementById('pedigree-info');
+  if (!panel) return;
+
+  // 同节点再点 → 收起
+  if (pedigreeSelectedId === id) {
+    pedigreeSelectedId = null;
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+    document.querySelectorAll('.pedigree-node').forEach(n =>
+      n.classList.remove('ring-2','ring-indigo-500','ring-offset-2'));
+    return;
+  }
+
+  pedigreeSelectedId = id;
+
+  // 更新节点高亮
+  document.querySelectorAll('.pedigree-node').forEach(n =>
+    n.classList.remove('ring-2','ring-indigo-500','ring-offset-2'));
+  document.getElementById(`pnode-${id}`)
+    ?.classList.add('ring-2','ring-indigo-500','ring-offset-2');
+
+  const m        = state.mice.find(x => x.id === id); if (!m) return;
+  const father   = state.mice.find(x => x.id === m.fatherId);
+  const mother   = state.mice.find(x => x.id === m.motherId);
+  const children = state.mice.filter(x => x.fatherId === id || x.motherId === id);
+  const cage     = state.cages.find(c => c.id === m.cageId);
+
+  let ageStr = '';
+  if (m.dob) {
+    const days = daysSince(m.dob);
+    if      (days < 30)  ageStr = `${days} 天`;
+    else if (days < 365) ageStr = `${Math.floor(days / 30)} 个月`;
+    else                 ageStr = `${(days / 365).toFixed(1)} 年`;
+  }
+
+  const statusStyle = {
+    alive:       'bg-green-100 text-green-700',
+    dead:        'bg-gray-200 text-gray-500',
+    transferred: 'bg-yellow-100 text-yellow-700',
+  }[m.status] || '';
+  const statusLabel = {
+    alive:'存活', dead:'死亡', transferred:'转移'
+  }[m.status] || '—';
+
+  panel.classList.remove('hidden');
+  panel.innerHTML = `
+    <div class="flex justify-between items-start">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full flex items-center justify-center
+                    text-2xl font-bold flex-shrink-0
+                    ${m.sex === 'M' ? 'bg-blue-100 text-blue-700'
+                                    : 'bg-pink-100 text-pink-700'}">
+          ${m.sex === 'M' ? '♂' : '♀'}
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-gray-800 text-base">${m.name}</span>
+            <span class="text-xs font-mono text-gray-400">${m.id}</span>
+            <span class="text-xs px-2 py-0.5 rounded-full ${statusStyle}">${statusLabel}</span>
+          </div>
+          ${m.genotype
+            ? `<span class="text-xs bg-purple-100 text-purple-700
+                           px-2 py-0.5 rounded-full mt-1 inline-block">
+                 ${m.genotype}
+               </span>`
+            : ''}
+        </div>
+      </div>
+      <button onclick="selectPedigreeNode('${id}')"
+        class="text-gray-300 hover:text-gray-500 text-lg leading-none ml-2">✕</button>
+    </div>
+
+    <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+      ${m.dob ? `
+        <div class="bg-gray-50 rounded-xl p-2">
+          <div class="text-gray-400 mb-0.5">出生日期</div>
+          <div class="font-semibold text-gray-700">${m.dob}</div>
+          ${ageStr ? `<div class="text-gray-400">${ageStr}</div>` : ''}
+        </div>` : ''}
+      ${cage ? `
+        <div class="bg-gray-50 rounded-xl p-2">
+          <div class="text-gray-400 mb-0.5">所在笼位</div>
+          <div class="font-semibold text-gray-700">${cage.label}</div>
+          <div class="text-gray-400">${cage.location || ''}</div>
+        </div>` : ''}
+      ${father ? `
+        <div class="bg-blue-50 rounded-xl p-2 cursor-pointer hover:bg-blue-100 transition"
+             onclick="selectPedigreeNode('${father.id}')">
+          <div class="text-gray-400 mb-0.5">父亲</div>
+          <div class="font-semibold text-blue-700">♂ ${father.name}</div>
+          <div class="text-gray-400">${father.genotype || '—'}</div>
+        </div>` : ''}
+      ${mother ? `
+        <div class="bg-pink-50 rounded-xl p-2 cursor-pointer hover:bg-pink-100 transition"
+             onclick="selectPedigreeNode('${mother.id}')">
+          <div class="text-gray-400 mb-0.5">母亲</div>
+          <div class="font-semibold text-pink-700">♀ ${mother.name}</div>
+          <div class="text-gray-400">${mother.genotype || '—'}</div>
+        </div>` : ''}
+    </div>
+
+    ${children.length > 0 ? `
+      <div class="mt-2">
+        <div class="text-xs text-gray-400 mb-1">后代（${children.length} 只）</div>
+        <div class="flex flex-wrap gap-1">
+          ${children.map(c => `
+            <span class="text-xs px-2 py-0.5 rounded-full border cursor-pointer
+                         hover:bg-indigo-50 transition
+                         ${c.sex === 'M' ? 'badge-m' : 'badge-f'}"
+                  onclick="selectPedigreeNode('${c.id}')">
+              ${c.sex === 'M' ? '♂' : '♀'} ${c.name}
+            </span>`).join('')}
+        </div>
+      </div>` : ''}
+
+    ${m.notes ? `
+      <div class="mt-2 text-xs text-gray-400 bg-gray-50 rounded-xl p-2">
+        📝 ${m.notes}
+      </div>` : ''}`;
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 10 — 🔔 提醒（排序 + 筛选 + 已完成历史）
+// ══════════════════════════════════════════════════════
+
+let alertSortKey        = 'date';
+let alertSortDir        = 'asc';
+let alertFilter         = 'all';
+let alertHistoryExpanded = false;   // 已完成区块折叠状态
+
+const ALERT_SORT_OPTIONS = [
+  { key: 'date',  label: '日期'     },
+  { key: 'type',  label: '紧急程度' },
+  { key: 'title', label: '标题'     },
+];
+
+const ALERT_FILTER_OPTIONS = [
+  { key: 'all',    label: '全部'     },
+  { key: 'urgent', label: '🔴 紧急'  },
+  { key: 'warn',   label: '🟡 警告'  },
+  { key: 'info',   label: '🔵 提示'  },
+  { key: 'custom', label: '🔔 自定义' },
+];
+
+const ALERT_TYPE_ORDER = { urgent: 0, warn: 1, info: 2 };
+
+// ── 排序核心 ─────────────────────────────────────────
+function getSortedAlerts(list) {
+  const arr = [...list];
+  arr.sort((a, b) => {
+    let va, vb;
+    if (alertSortKey === 'type') {
+      va = ALERT_TYPE_ORDER[a.type] ?? 9;
+      vb = ALERT_TYPE_ORDER[b.type] ?? 9;
+      return alertSortDir === 'asc' ? va - vb : vb - va;
+    } else {
+      va = (a[alertSortKey] || '').toString().toLowerCase();
+      vb = (b[alertSortKey] || '').toString().toLowerCase();
+      return alertSortDir === 'asc'
+        ? va.localeCompare(vb, 'zh', { numeric: true })
+        : vb.localeCompare(va, 'zh', { numeric: true });
+    }
+  });
+  return arr;
+}
+
+// ── 主渲染入口 ───────────────────────────────────────
+function renderAlerts(el) {
+  const allAlerts = computeAlerts();
+
+  // 待处理提醒筛选
+  const filtered = alertFilter === 'all'
+    ? allAlerts
+    : alertFilter === 'custom'
+      ? allAlerts.filter(a => a.action === 'dismiss')
+      : allAlerts.filter(a => a.type === alertFilter);
+
+  const sorted = getSortedAlerts(filtered);
+
+  // 已完成的自定义提醒
+  const doneReminders = state.reminders
+    .filter(r => r.done)
+    .sort((a, b) => (b.doneAt || b.date).localeCompare(a.doneAt || a.date));
+
+  el.innerHTML = `
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="font-bold text-gray-700">🔔 提醒中心</h2>
+      <button class="${BP}" onclick="showReminderForm()">+ 自定义提醒</button>
+    </div>
+
+    <!-- 筛选标签 -->
+    <div class="flex gap-1.5 flex-wrap mb-3">
+      ${ALERT_FILTER_OPTIONS.map(f => {
+        const count = f.key === 'all'
+          ? allAlerts.length
+          : f.key === 'custom'
+            ? allAlerts.filter(a => a.action === 'dismiss').length
+            : allAlerts.filter(a => a.type === f.key).length;
+        return `
+          <button id="afilt-${f.key}" onclick="setAlertFilter('${f.key}')"
+            class="text-xs px-3 py-1 rounded-full border transition afilt-btn">
+            ${f.label}
+            <span class="ml-1 bg-white bg-opacity-60 px-1 rounded-full">${count}</span>
+          </button>`;
+      }).join('')}
+    </div>
+
+    <!-- 排序控制栏 -->
+    <div class="bg-white rounded-xl border border-gray-100 shadow-sm px-3 py-2 mb-3
+                flex items-center gap-2 flex-wrap">
+      <span class="text-xs text-gray-400 font-semibold whitespace-nowrap">排序：</span>
+      <div class="flex flex-wrap gap-1 flex-1">
+        ${ALERT_SORT_OPTIONS.map(opt => `
+          <button id="asort-btn-${opt.key}"
+            onclick="setAlertSort('${opt.key}')"
+            class="text-xs px-2.5 py-1 rounded-full border transition asort-btn">
+            ${opt.label}
+          </button>`).join('')}
+      </div>
+      <button id="asort-dir-btn" onclick="toggleAlertSortDir()"
+        class="text-xs px-2.5 py-1 rounded-full border border-gray-200
+               bg-gray-50 text-gray-600 hover:bg-gray-100 transition
+               whitespace-nowrap flex-shrink-0">
+      </button>
+    </div>
+
+    <div id="reminder-form-area"></div>
+
+    <!-- 待处理提醒列表 -->
+    ${sorted.length === 0
+      ? `<div class="bg-white rounded-2xl p-8 text-center text-gray-400
+                     border border-gray-100 mb-3">
+           <div class="text-4xl mb-2">✅</div>
+           <div class="font-semibold">
+             ${alertFilter === 'all' ? '暂无待处理提醒' : '该分类下暂无提醒'}
+           </div>
+           <div class="text-xs mt-1">所有繁育进度正常</div>
+         </div>`
+      : `<div class="space-y-3 mb-4">
+           ${sorted.map(a => renderAlertCard(a)).join('')}
+         </div>`}
+
+    <!-- 自定义提醒（待处理）-->
+    <div class="mb-2">
+      <h3 class="font-semibold text-gray-600 text-sm mb-2">📋 全部自定义提醒</h3>
+      <div id="custom-reminder-list" class="space-y-2"></div>
+    </div>
+
+    <!-- ── 已完成历史区块 ── -->
+    <div class="mt-4">
+      <button onclick="toggleAlertHistory()"
+        class="w-full flex items-center justify-between
+               bg-gray-50 hover:bg-gray-100 transition
+               rounded-2xl border border-gray-200 px-4 py-3">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold text-gray-600">📂 已完成历史</span>
+          <span class="text-xs bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full">
+            ${doneReminders.length} 条
+          </span>
+        </div>
+        <span id="alert-history-chevron"
+          class="text-gray-400 transition-transform duration-200
+                 ${alertHistoryExpanded ? 'rotate-180' : ''}">▼</span>
+      </button>
+
+      <div id="alert-history-body"
+           class="overflow-hidden transition-all duration-300"
+           style="max-height: ${alertHistoryExpanded ? '2000px' : '0px'};">
+        <div class="pt-2 space-y-2">
+          ${doneReminders.length === 0
+            ? `<div class="text-xs text-gray-400 text-center py-6
+                           bg-white rounded-2xl border border-gray-100">
+                 暂无已完成的自定义提醒
+               </div>`
+            : doneReminders.map(r => `
+                <div class="bg-white rounded-2xl border border-gray-100 p-3
+                             flex items-start gap-3 opacity-60">
+                  <span class="text-xl flex-shrink-0">${r.icon || '🔔'}</span>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-sm font-semibold text-gray-600
+                                   line-through">${r.title}</span>
+                      <span class="text-xs bg-green-100 text-green-600
+                                   px-2 py-0.5 rounded-full">✔ 已完成</span>
+                    </div>
+                    ${r.desc
+                      ? `<div class="text-xs text-gray-400 mt-0.5">${r.desc}</div>`
+                      : ''}
+                    <div class="text-xs text-gray-300 mt-1 flex gap-3 flex-wrap">
+                      <span>📅 原定 ${r.date}</span>
+                      ${r.doneAt
+                        ? `<span>✔ 完成于 ${r.doneAt}</span>`
+                        : ''}
+                    </div>
+                  </div>
+                  <button class="text-red-300 hover:text-red-500 text-xs
+                                 flex-shrink-0 transition"
+                    onclick="deleteReminder('${r.id}')" title="永久删除">🗑</button>
+                </div>`).join('')}
+
+          ${doneReminders.length > 0 ? `
+            <div class="flex justify-end pt-1 pb-2">
+              <button onclick="clearAllDoneReminders()"
+                class="text-xs text-red-400 hover:text-red-600 transition
+                       px-3 py-1 rounded-lg border border-red-200
+                       hover:bg-red-50">
+                🗑 清空已完成记录
+              </button>
+            </div>` : ''}
+        </div>
+      </div>
+    </div>`;
+
+  applyAlertFilterButtons();
+  applyAlertSortButtons();
+  renderCustomReminderList();
+}
+
+// ── 折叠 / 展开历史区块 ──────────────────────────────
+function toggleAlertHistory() {
+  alertHistoryExpanded = !alertHistoryExpanded;
+  const body    = document.getElementById('alert-history-body');
+  const chevron = document.getElementById('alert-history-chevron');
+  if (body) {
+    body.style.maxHeight = alertHistoryExpanded ? '2000px' : '0px';
+  }
+  if (chevron) {
+    chevron.classList.toggle('rotate-180', alertHistoryExpanded);
+  }
+}
+
+// ── 单张提醒卡片 ─────────────────────────────────────
+function renderAlertCard(a) {
+  const typeTag = {
+    urgent: '<span class="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">🔴 紧急</span>',
+    warn:   '<span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">🟡 警告</span>',
+    info:   '<span class="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full">🔵 提示</span>',
+  }[a.type] || '';
+
+  return `
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+      <div class="flex justify-between items-start gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-2xl">${a.icon}</span>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-semibold text-gray-800 text-sm">${a.title}</span>
+              ${typeTag}
+            </div>
+            <div class="text-xs text-gray-500 mt-0.5">${a.desc}</div>
+          </div>
+        </div>
+        <span class="text-xs text-gray-400 whitespace-nowrap flex-shrink-0">
+          📅 ${a.date}
+        </span>
+      </div>
+      <div class="mt-2 flex gap-2 flex-wrap">
+        ${a.action === 'record_litter'
+          ? `<button class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1
+                            rounded-lg hover:bg-indigo-100 transition"
+               onclick="showLitterFormAlert('${a.breedingId}')">📝 记录产仔</button>`
+          : ''}
+        ${a.action === 'record_wean'
+          ? `<button class="text-xs bg-green-50 text-green-600 px-3 py-1
+                            rounded-lg hover:bg-green-100 transition"
+               onclick="showWeanFormAlert('${a.breedingId}')">✅ 记录断奶</button>`
+          : ''}
+        ${a.action === 'dismiss'
+          ? `<button class="text-xs bg-gray-100 text-gray-600 px-3 py-1
+                            rounded-lg hover:bg-gray-200 transition"
+               onclick="dismissReminder('${a.reminderId}')">✔ 完成</button>`
+          : ''}
+      </div>
+      <div id="alert-inline-${a.breedingId || a.reminderId}"></div>
+    </div>`;
+}
+
+// ── 筛选 / 排序按钮高亮 ──────────────────────────────
+function applyAlertFilterButtons() {
+  ALERT_FILTER_OPTIONS.forEach(f => {
+    const btn = document.getElementById('afilt-' + f.key);
+    if (!btn) return;
+    btn.className = 'text-xs px-3 py-1 rounded-full border transition afilt-btn '
+      + (f.key === alertFilter
+        ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
+        : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50');
+  });
+}
+
+function applyAlertSortButtons() {
+  ALERT_SORT_OPTIONS.forEach(opt => {
+    const btn = document.getElementById('asort-btn-' + opt.key);
+    if (!btn) return;
+    btn.className = 'text-xs px-2.5 py-1 rounded-full border transition asort-btn '
+      + (opt.key === alertSortKey
+        ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
+        : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50');
+  });
+  const dirBtn = document.getElementById('asort-dir-btn');
+  if (dirBtn) dirBtn.textContent = alertSortDir === 'asc' ? '↑ 正序' : '↓ 倒序';
+}
+
+function setAlertFilter(key) {
+  alertFilter = key;
+  renderAlerts(document.getElementById('main-content'));
+}
+
+function setAlertSort(key) {
+  if (alertSortKey === key) {
+    alertSortDir = alertSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    alertSortKey = key;
+    alertSortDir = 'asc';
+  }
+  applyAlertSortButtons();
+  renderAlerts(document.getElementById('main-content'));
+}
+
+function toggleAlertSortDir() {
+  alertSortDir = alertSortDir === 'asc' ? 'desc' : 'asc';
+  applyAlertSortButtons();
+  renderAlerts(document.getElementById('main-content'));
+}
+
+// ── 提醒页产仔 / 断奶内联表单 ───────────────────────
+function showLitterFormAlert(id) {
+  const el = document.getElementById(`alert-inline-${id}`); if (!el) return;
+  el.innerHTML = `
+    <div class="mt-3 bg-indigo-50 rounded-xl p-3 border border-indigo-100">
+      <div class="text-xs font-semibold text-indigo-700 mb-2">📝 记录产仔</div>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('产仔日期', `<input id="alf-date-${id}" type="date" class="${IC}" value="${getToday()}"/>`)}
+        ${fld('产仔数量', `<input id="alf-size-${id}" type="number" class="${IC}" min="0" placeholder="6"/>`)}
+      </div>
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('alert-inline-${id}').innerHTML=''">取消</button>
+        <button class="${BP} text-xs py-1"
+          onclick="saveLitterAlert('${id}')">✅ 确认</button>
+      </div>
+    </div>`;
+}
+
+async function saveLitterAlert(id) {
+  const dateStr = document.getElementById(`alf-date-${id}`).value;
+  const sizeStr = document.getElementById(`alf-size-${id}`).value;
+  if (!dateStr) { showToast('⚠️ 请填写产仔日期'); return; }
+  const b = state.breedings.find(x => x.id === id); if (!b) return;
+  b.litterDate = dateStr;
+  b.litterSize = parseInt(sizeStr) || 0;
+  await dbPut('breedings', b);
+  renderAlerts(document.getElementById('main-content'));
+  updateBadges();
+  showToast(`✅ 已记录产仔：${dateStr}，${b.litterSize} 只`);
+}
+
+function showWeanFormAlert(id) {
+  const el = document.getElementById(`alert-inline-${id}`); if (!el) return;
+  el.innerHTML = `
+    <div class="mt-3 bg-green-50 rounded-xl p-3 border border-green-100">
+      <div class="text-xs font-semibold text-green-700 mb-2">✅ 记录断奶</div>
+      ${fld('断奶日期', `<input id="awf-date-${id}" type="date" class="${IC}" value="${getToday()}"/>`)}
+      <div class="flex gap-2 justify-end mt-2">
+        <button class="${BS} text-xs py-1"
+          onclick="document.getElementById('alert-inline-${id}').innerHTML=''">取消</button>
+        <button class="${BP} text-xs py-1"
+          onclick="saveWeanAlert('${id}')">✅ 确认</button>
+      </div>
+    </div>`;
+}
+
+async function saveWeanAlert(id) {
+  const dateStr = document.getElementById(`awf-date-${id}`).value;
+  if (!dateStr) { showToast('⚠️ 请填写断奶日期'); return; }
+  const b = state.breedings.find(x => x.id === id); if (!b) return;
+  b.weanDate = dateStr;
+  await dbPut('breedings', b);
+  renderAlerts(document.getElementById('main-content'));
+  updateBadges();
+  showToast(`✅ 已记录断奶：${dateStr}`);
+}
+
+// ── 自定义提醒表单 ───────────────────────────────────
+function showReminderForm() {
+  document.getElementById('reminder-form-area').innerHTML = `
+    <div class="bg-white rounded-2xl shadow p-4 border border-indigo-100 mb-4">
+      <h3 class="font-semibold text-indigo-700 mb-1">新增自定义提醒</h3>
+      <div class="grid grid-cols-2 gap-2">
+        ${fld('图标 Emoji', `<input id="rf-icon"  class="${IC}" placeholder="🔔" value="🔔"/>`)}
+        ${fld('提醒日期 *', `<input id="rf-date"  type="date" class="${IC}" value="${getToday()}"/>`)}
+      </div>
+      ${fld('标题 *', `<input id="rf-title" class="${IC}" placeholder="换笼提醒 — C001"/>`)}
+      ${fld('描述',   `<input id="rf-desc"  class="${IC}" placeholder="笼位 C001 需要换笼"/>`)}
+      <div class="flex gap-2 justify-end mt-3">
+        <button class="${BS}"
+          onclick="document.getElementById('reminder-form-area').innerHTML=''">取消</button>
+        <button class="${BP}" onclick="saveReminder()">💾 保存</button>
+      </div>
+    </div>`;
+}
+
+async function saveReminder() {
+  const title = document.getElementById('rf-title').value.trim();
+  const date  = document.getElementById('rf-date').value;
+  if (!title || !date) { showToast('⚠️ 请填写标题和日期'); return; }
+  const r = {
+    id:    'R' + Date.now(),
+    icon:  document.getElementById('rf-icon').value.trim() || '🔔',
+    title,
+    desc:  document.getElementById('rf-desc').value.trim(),
+    date,
+    done:  false,
+    doneAt: '',
+  };
+  await dbPut('reminders', r);
+  state.reminders.push(r);
+  document.getElementById('reminder-form-area').innerHTML = '';
+  renderAlerts(document.getElementById('main-content'));
+  showToast('✅ 提醒已保存');
+}
+
+// ── 完成提醒（记录完成日期）─────────────────────────
+async function dismissReminder(id) {
+  const r = state.reminders.find(x => x.id === id); if (!r) return;
+  r.done   = true;
+  r.doneAt = getToday();
+  await dbPut('reminders', r);
+  // 完成后自动展开历史区块
+  alertHistoryExpanded = true;
+  renderAlerts(document.getElementById('main-content'));
+  updateBadges();
+  showToast('✔ 提醒已完成，已归入历史记录');
+}
+
+// ── 删除单条提醒 ─────────────────────────────────────
+async function deleteReminder(id) {
+  if (!confirm('确定永久删除此提醒记录？')) return;
+  await dbDelete('reminders', id);
+  state.reminders = state.reminders.filter(r => r.id !== id);
+  renderAlerts(document.getElementById('main-content'));
+  showToast('🗑 已删除');
+}
+
+// ── 清空所有已完成提醒 ───────────────────────────────
+async function clearAllDoneReminders() {
+  if (!confirm(`确定清空全部 ${state.reminders.filter(r => r.done).length} 条已完成记录？此操作不可撤销。`))
+    return;
+  const toDelete = state.reminders.filter(r => r.done);
+  for (const r of toDelete) await dbDelete('reminders', r.id);
+  state.reminders = state.reminders.filter(r => !r.done);
+  renderAlerts(document.getElementById('main-content'));
+  showToast('🗑 已清空历史记录');
+}
+
+// ── 自定义提醒列表（待处理部分）────────────────────
+function renderCustomReminderList() {
+  const el = document.getElementById('custom-reminder-list'); if (!el) return;
+  const pending = state.reminders.filter(r => !r.done);
+  if (!pending.length) {
+    el.innerHTML =
+      '<p class="text-xs text-gray-400 py-2">暂无待处理的自定义提醒</p>';
+    return;
+  }
+  el.innerHTML = pending
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(r => `
+      <div class="bg-white rounded-xl border border-gray-100 p-3
+                  flex items-center gap-3">
+        <span class="text-xl">${r.icon || '🔔'}</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-sm font-semibold text-gray-700">${r.title}</div>
+          <div class="text-xs text-gray-500">
+            ${r.desc ? r.desc + ' · ' : ''}📅 ${r.date}
+          </div>
+        </div>
+        <div class="flex gap-1 flex-shrink-0">
+          <button class="text-xs bg-green-50 text-green-600 px-2 py-1
+                         rounded-lg hover:bg-green-100 transition"
+            onclick="dismissReminder('${r.id}')">✔</button>
+          <button class="${BD}" onclick="deleteReminder('${r.id}')">🗑</button>
+        </div>
+      </div>`).join('');
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 11 — 📤 导出页
+// ══════════════════════════════════════════════════════
+function renderExport(el) {
+  el.innerHTML = `
+    <h2 class="font-bold text-gray-700 mb-4">📤 数据导出 & 备份</h2>
+    <div class="space-y-4">
+
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <div class="flex items-start gap-3">
+          <span class="text-3xl">📊</span>
+          <div class="flex-1">
+            <h3 class="font-bold text-gray-800">导出为 Excel (.xlsx)</h3>
+            <p class="text-xs text-gray-500 mt-1">包含「笼位」「小鼠档案」「繁育记录」三个工作表，可在 Excel / WPS 中直接打开</p>
+            <button class="${BP} mt-3" onclick="exportExcel()">⬇️ 下载 Excel 文件</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <div class="flex items-start gap-3">
+          <span class="text-3xl">📄</span>
+          <div class="flex-1">
+            <h3 class="font-bold text-gray-800">导出为 CSV</h3>
+            <p class="text-xs text-gray-500 mt-1">分别导出各模块 CSV，适合导入 SoftMouse 等第三方系统</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+              <button class="${BS}" onclick="exportCSV('cages')">🏠 笼位 CSV</button>
+              <button class="${BS}" onclick="exportCSV('mice')">🐭 小鼠 CSV</button>
+              <button class="${BS}" onclick="exportCSV('breedings')">🧬 繁育 CSV</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <div class="flex items-start gap-3">
+          <span class="text-3xl">💾</span>
+          <div class="flex-1">
+            <h3 class="font-bold text-gray-800">完整数据备份 / 恢复</h3>
+            <p class="text-xs text-gray-500 mt-1">将所有数据导出为 JSON 文件，或从备份文件恢复（换设备时使用）</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+              <button class="${BP}" onclick="exportJSON()">⬇️ 导出 JSON 备份</button>
+              <label class="${BS} cursor-pointer">
+                📂 导入 JSON 恢复
+                <input type="file" accept=".json" class="hidden" onchange="importJSON(event)"/>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <div class="flex items-start gap-3">
+          <span class="text-3xl">📈</span>
+          <div class="flex-1">
+            <h3 class="font-bold text-gray-800 mb-3">当前数据统计</h3>
+            <div class="grid grid-cols-2 gap-3" id="export-stats"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 p-5">
+        <div class="flex items-start gap-3">
+          <span class="text-3xl">☁️</span>
+          <div class="flex-1">
+            <h3 class="font-bold text-indigo-800">云端同步方案（Supabase）</h3>
+            <p class="text-xs text-indigo-600 mt-1 leading-relaxed">
+              本应用已完整支持 <strong>IndexedDB 本地持久化</strong>。
+              如需手机与电脑实时同步，可接入 Supabase 免费云数据库：
+            </p>
+            <div class="mt-3 bg-white rounded-xl p-3 text-xs font-mono text-gray-600
+                        border border-indigo-100 space-y-0.5 leading-relaxed overflow-x-auto">
+              <div class="text-indigo-500 font-semibold">// 1. 安装 Supabase JS SDK</div>
+              <div>npm install @supabase/supabase-js</div>
+              <div class="text-indigo-500 font-semibold pt-1">// 2. 初始化客户端</div>
+              <div>const supabase = createClient(URL, ANON_KEY)</div>
+              <div class="text-indigo-500 font-semibold pt-1">// 3. 同步写入示例</div>
+              <div>await supabase.from('mice').upsert(mouse)</div>
+              <div class="text-indigo-500 font-semibold pt-1">// 4. 实时订阅示例</div>
+              <div>supabase.channel('mice')</div>
+              <div>&nbsp;&nbsp;.on('postgres_changes', {</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;event: '*', schema: 'public', table: 'mice'</div>
+              <div>&nbsp;&nbsp;}, payload => syncFromCloud(payload))</div>
+              <div>&nbsp;&nbsp;.subscribe()</div>
+            </div>
+            <div class="mt-3 grid grid-cols-3 gap-2 text-xs text-center">
+              <div class="bg-white rounded-lg p-2 border border-indigo-100">
+                <div class="text-lg">🆓</div>
+                <div class="font-semibold text-indigo-700">免费额度</div>
+                <div class="text-gray-500">500MB 数据库</div>
+              </div>
+              <div class="bg-white rounded-lg p-2 border border-indigo-100">
+                <div class="text-lg">⚡</div>
+                <div class="font-semibold text-indigo-700">实时同步</div>
+                <div class="text-gray-500">WebSocket 推送</div>
+              </div>
+              <div class="bg-white rounded-lg p-2 border border-indigo-100">
+                <div class="text-lg">📱</div>
+                <div class="font-semibold text-indigo-700">跨端访问</div>
+                <div class="text-gray-500">手机 / 电脑通用</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>`;
+  renderExportStats();
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 12 — 📈 导出统计摘要
+// ══════════════════════════════════════════════════════
+function renderExportStats() {
+  const el = document.getElementById('export-stats'); if (!el) return;
+  const aliveMice  = state.mice.filter(m => m.status === 'alive').length;
+  const maleCount  = state.mice.filter(m => m.sex === 'M' && m.status === 'alive').length;
+  const femCount   = state.mice.filter(m => m.sex === 'F' && m.status === 'alive').length;
+  // ✅ Fix #8：细化配对状态统计
+  const gestating  = state.breedings.filter(b => b.startDate && !b.litterDate).length;
+  const nursing    = state.breedings.filter(b => b.litterDate && !b.weanDate).length;
+  const totalPups  = state.breedings.reduce((sum, b) => sum + (b.litterSize || 0), 0);
+
+  const items = [
+    { icon:'🏠', label:'笼位总数',   value: state.cages.length + ' 个',    color:'text-indigo-700' },
+    { icon:'🐭', label:'存活小鼠',   value: aliveMice + ' 只',             color:'text-pink-700'   },
+    { icon:'♂',  label:'雄鼠',       value: maleCount + ' 只',             color:'text-blue-700'   },
+    { icon:'♀',  label:'雌鼠',       value: femCount  + ' 只',             color:'text-pink-600'   },
+    { icon:'🧬', label:'繁育记录',   value: state.breedings.length + ' 条', color:'text-purple-700' },
+    { icon:'🤰', label:'妊娠中',     value: gestating + ' 对',             color:'text-yellow-700' },
+    { icon:'🍼', label:'哺乳中',     value: nursing   + ' 窝',             color:'text-orange-600' },
+    { icon:'🐣', label:'累计产仔',   value: totalPups + ' 只',             color:'text-green-700'  },
+  ];
+  el.innerHTML = items.map(s => `
+    <div class="bg-gray-50 rounded-xl p-3 flex items-center gap-2">
+      <span class="text-xl">${s.icon}</span>
+      <div>
+        <div class="text-xs text-gray-500">${s.label}</div>
+        <div class="font-bold text-sm ${s.color}">${s.value}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 13 — 📊 exportExcel
+// ══════════════════════════════════════════════════════
+function exportExcel() {
+  try {
+    const wb = XLSX.utils.book_new();
+
+    // 工作表 1：笼位
+    const cageRows = state.cages.map(c => ({
+      '笼位编号':   c.id,
+      '笼位标签':   c.label,
+      '位置':       c.location  || '',
+      '品系':       c.line      || '',
+      '备注':       c.notes     || '',
+      '建立日期':   c.createdAt || '',
+      '存活小鼠数': state.mice.filter(m => m.cageId === c.id && m.status === 'alive').length,
+    }));
+    const wsCages = XLSX.utils.json_to_sheet(cageRows);
+    wsCages['!cols'] = [{wch:10},{wch:10},{wch:14},{wch:12},{wch:20},{wch:12},{wch:12}];
+    XLSX.utils.book_append_sheet(wb, wsCages, '笼位');
+
+    // 工作表 2：小鼠档案
+    const miceRows = state.mice.map(m => ({
+      '鼠ID':     m.id,
+      '名称':     m.name,
+      '性别':     m.sex === 'M' ? '雄' : '雌',
+      '出生日期': m.dob       || '',
+      '基因型':   m.genotype  || '',
+      '所在笼位': m.cageId,
+      '状态':     { alive:'存活', dead:'死亡', transferred:'转移' }[m.status] || m.status,
+      '父亲':     m.fatherId  ? mouseName(m.fatherId) : '',
+      '母亲':     m.motherId  ? mouseName(m.motherId) : '',
+      '备注':     m.notes     || '',
+    }));
+    const wsMice = XLSX.utils.json_to_sheet(miceRows);
+    wsMice['!cols'] = [{wch:8},{wch:12},{wch:6},{wch:12},{wch:12},{wch:10},{wch:8},{wch:12},{wch:12},{wch:20}];
+    XLSX.utils.book_append_sheet(wb, wsMice, '小鼠档案');
+
+    // 工作表 3：繁育记录
+    const breedRows = state.breedings.map(b => {
+      const dueDate = b.startDate  ? addDays(b.startDate,  GESTATION_DAYS) : '';
+      const weanDue = b.litterDate ? addDays(b.litterDate, WEAN_DAYS)      : '';
+      let status = '进行中';
+      if      (b.weanDate)                                         status = '已完成';
+      else if (b.litterDate)                                       status = '哺乳中';
+      else if (b.startDate && daysSince(b.startDate) >= GESTATION_DAYS) status = '超预产期';
+      return {
+        '繁育ID':   b.id,
+        '笼位':     cageLabel(b.cageId),
+        '父亲':     b.fatherId  ? mouseName(b.fatherId) : '',
+        '母亲':     b.motherId  ? mouseName(b.motherId) : '',
+        '配对日期': b.startDate  || '',
+        '预产日期': dueDate,
+        '产仔日期': b.litterDate || '',
+        '产仔数量': b.litterSize || 0,
+        '建议断奶': weanDue,
+        '断奶日期': b.weanDate   || '',
+        '状态':     status,
+        '备注':     b.notes      || '',
+      };
+    });
+    const wsBreed = XLSX.utils.json_to_sheet(breedRows);
+    wsBreed['!cols'] = [{wch:8},{wch:8},{wch:10},{wch:10},{wch:12},{wch:12},{wch:12},{wch:8},{wch:12},{wch:12},{wch:10},{wch:20}];
+    XLSX.utils.book_append_sheet(wb, wsBreed, '繁育记录');
+
+    const filename = `MouseColony_${getToday()}.xlsx`;
+    XLSX.writeFile(wb, filename);
+    showToast(`✅ Excel 已下载：${filename}`);
+  } catch (err) {
+    console.error(err);
+    showToast('❌ 导出失败，请检查控制台');
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 14 — 📄 exportCSV
+// ══════════════════════════════════════════════════════
+function exportCSV(type) {
+  try {
+    let rows = [], filename = '';
+    if (type === 'cages') {
+      rows = state.cages.map(c => ({
+        ID: c.id, Label: c.label, Location: c.location || '',
+        Line: c.line || '', Notes: c.notes || '', CreatedAt: c.createdAt || '',
+      }));
+      filename = `Cages_${getToday()}.csv`;
+    } else if (type === 'mice') {
+      rows = state.mice.map(m => ({
+        ID: m.id, Name: m.name,
+        Sex: m.sex === 'M' ? 'Male' : 'Female',
+        DOB: m.dob || '', Genotype: m.genotype || '',
+        CageID: m.cageId, Status: m.status,
+        FatherID: m.fatherId || '', MotherID: m.motherId || '',
+        Notes: m.notes || '',
+      }));
+      filename = `Mice_${getToday()}.csv`;
+    } else if (type === 'breedings') {
+      rows = state.breedings.map(b => ({
+        ID: b.id, CageID: b.cageId,
+        FatherID: b.fatherId || '', MotherID: b.motherId || '',
+        StartDate: b.startDate || '', LitterDate: b.litterDate || '',
+        LitterSize: b.litterSize || 0, WeanDate: b.weanDate || '',
+        Notes: b.notes || '',
+      }));
+      filename = `Breedings_${getToday()}.csv`;
+    }
+    const ws  = XLSX.utils.json_to_sheet(rows);
+    const csv = XLSX.utils.sheet_to_csv(ws);
+    triggerDownload('\uFEFF' + csv, filename, 'text/csv;charset=utf-8;');
+    showToast(`✅ CSV 已下载：${filename}`);
+  } catch (err) {
+    console.error(err);
+    showToast('❌ CSV 导出失败');
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 15 — 💾 exportJSON / importJSON
+// ══════════════════════════════════════════════════════
+function exportJSON() {
+  const payload = {
+    version:    2,
+    exportedAt: new Date().toISOString(),
+    cages:      state.cages,
+    mice:       state.mice,
+    breedings:  state.breedings,
+    reminders:  state.reminders,
+  };
+  triggerDownload(
+    JSON.stringify(payload, null, 2),
+    `MouseColony_Backup_${getToday()}.json`,
+    'application/json'
+  );
+  showToast(`✅ JSON 备份已下载`);
+}
+
+// ✅ Fix #4：提取 processImport 为独立 async 函数，确保错误可被捕获
+async function processImport(text) {
+  const payload = JSON.parse(text);
+  if (!payload.mice || !payload.cages || !payload.breedings) {
+    throw new Error('文件格式不正确，请选择正确的备份文件');
+  }
+  const confirmed = confirm(
+    `⚠️ 即将导入备份文件：\n` +
+    `  • ${payload.cages.length} 个笼位\n` +
+    `  • ${payload.mice.length} 只小鼠\n` +
+    `  • ${payload.breedings.length} 条繁育记录\n\n` +
+    `此操作将【覆盖】当前所有数据，确定继续？`
+  );
+  if (!confirmed) return;
+  await Promise.all(['cages','mice','breedings','reminders'].map(s => dbClear(s)));
+  for (const c of payload.cages)              await dbPut('cages',     c);
+  for (const m of payload.mice)               await dbPut('mice',      m);
+  for (const b of payload.breedings)          await dbPut('breedings', b);
+  for (const r of (payload.reminders || []))  await dbPut('reminders', r);
+  state = {
+    cages:     payload.cages,
+    mice:      payload.mice,
+    breedings: payload.breedings,
+    reminders: payload.reminders || [],
+  };
+  renderTab();
+  showToast(`✅ 导入成功！共 ${payload.mice.length} 只小鼠、${payload.breedings.length} 条繁育记录`);
+}
+
+function importJSON(event) {
+  const file = event.target.files[0]; if (!file) return;
+  event.target.value = '';
+  const reader = new FileReader();
+  reader.onload = e => {
+    processImport(e.target.result).catch(err => {
+      console.error(err);
+      showToast('❌ ' + (err.message || '导入失败，请确认文件为有效 JSON'));
+    });
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 16 — 🔧 通用下载工具
+// ══════════════════════════════════════════════════════
+function triggerDownload(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ══════════════════════════════════════════════════════
+//  SECTION 17 — 🚀 应用初始化
+// ══════════════════════════════════════════════════════
+(async () => {
+  try {
+    await openDB();
+    await loadState();
+    renderTab();
+    updateBadges();
+  } catch (err) {
+    console.error('初始化失败：', err);
+    document.getElementById('main-content').innerHTML = `
+      <div class="text-center py-16 text-red-500">
+        <div class="text-4xl mb-3">❌</div>
+        <div class="font-bold">数据库初始化失败</div>
+        <div class="text-xs text-gray-400 mt-2">${err.message || err}</div>
+      </div>`;
+  }
+})();
+</script>
+</body>
+</html>
+
